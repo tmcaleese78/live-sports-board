@@ -688,6 +688,42 @@
     }
     .an-player-link { cursor: pointer; transition: color 0.14s ease; }
     .an-player-link:hover { color: #38bdf8; }
+    .act-hdr-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      margin: 18px 0 12px; flex-wrap: wrap;
+    }
+    .act-hdr-row h2 { margin: 0; }
+    .act-hdr-ctrl { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .toggle-wrap {
+      display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+      user-select: none; padding: 5px 11px 5px 8px; border-radius: 999px;
+      background: var(--surface2); border: 1px solid var(--border);
+      transition: border-color 0.16s ease;
+    }
+    .toggle-wrap:hover { border-color: rgba(56, 189, 248, 0.45); }
+    .toggle-wrap input {
+      position: absolute; opacity: 0; width: 0; height: 0; padding: 0; margin: 0; border: 0; pointer-events: none;
+    }
+    .toggle-track {
+      position: relative; width: 34px; height: 19px; border-radius: 999px;
+      background: rgba(100, 116, 139, 0.42); border: 1px solid rgba(148, 163, 184, 0.35);
+      transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+      flex-shrink: 0;
+    }
+    .toggle-thumb {
+      position: absolute; top: 2px; left: 2px; width: 13px; height: 13px;
+      border-radius: 50%; background: #cbd5e1;
+      transition: transform 0.18s ease, background 0.18s ease;
+    }
+    .toggle-wrap input:checked + .toggle-track {
+      background: linear-gradient(135deg, #0066ff, #1d8cf8);
+      border-color: #60a5fa; box-shadow: 0 0 10px rgba(29, 140, 248, 0.4);
+    }
+    .toggle-wrap input:checked + .toggle-track .toggle-thumb {
+      transform: translateX(15px); background: #ffffff;
+    }
+    .toggle-lbl { font-size: 12px; font-weight: 700; color: #cbd5e1; white-space: nowrap; }
+    .toggle-wrap input:checked ~ .toggle-lbl { color: #f8fafc; }
     .lp-hero {
       background: radial-gradient(ellipse 90% 80% at 15% 0%, rgba(29, 140, 248, 0.22), transparent 65%),
         linear-gradient(135deg, rgba(15, 23, 42, 0.96) 0%, rgba(7, 13, 26, 0.99) 100%);
@@ -1469,6 +1505,53 @@
       };
     }
 
+    let autoArchive = (() => {
+      try { return localStorage.getItem('osp_auto_archive') !== 'false'; } catch (_) { return true; }
+    })();
+
+    function isCompletedPastToday(c) {
+      if (!c || !c.completedAt) return false;
+      const todayKey = getLocalDateKey(new Date().toISOString());
+      const compKey = getLocalDateKey(c.completedAt);
+      return Boolean(todayKey && compKey && compKey < todayKey);
+    }
+
+    function toggleAutoArchive(enabled) {
+      autoArchive = Boolean(enabled);
+      try { localStorage.setItem('osp_auto_archive', autoArchive ? 'true' : 'false'); } catch (_) {}
+      persistSettledCards();
+      renderCards();
+      showToast(autoArchive
+        ? 'Auto-Archive ON — completed cards move to Settled History automatically'
+        : 'Auto-Archive OFF — completed cards stay until archived or end of day');
+    }
+
+    function archiveCompletedCards() {
+      const nowIso = new Date().toISOString();
+      let count = 0;
+      userCards.forEach(c => {
+        if (!c || c.settled || !Array.isArray(c.legs) || !c.legs.length) return;
+        const evals = c.legs.map(evalLeg);
+        const allHit = evals.every(x => x.hit);
+        const anyMiss = evals.some(x => x.miss);
+        const allGamesFinal = evals.every(x => x.gameObj && x.gameObj.state === 'post');
+        if (allHit || anyMiss || allGamesFinal) {
+          c.archived = true;
+          c.settled = true;
+          c.settledResult = allHit ? 'won' : (anyMiss ? 'lost' : 'archived');
+          c.settledAt = c.settledAt || c.completedAt || c.createdAt || nowIso;
+          c.settledEvals = evals.map(snapshotLegEval);
+          count++;
+        }
+      });
+      if (count > 0) {
+        try { localStorage.setItem('osp_cards', JSON.stringify(userCards)); } catch (_) {}
+        pushCardsToCloud();
+        renderCards();
+        showToast(`Archived ${count} completed card${count === 1 ? '' : 's'} to Settled History`);
+      }
+    }
+
     function persistSettledCards() {
       let dirty = false;
       const nowIso = new Date().toISOString();
@@ -1477,13 +1560,28 @@
         const liveEvals = c.legs.map(evalLeg);
         const liveAllHit = liveEvals.every(x => x.hit);
         const liveAnyMiss = liveEvals.some(x => x.miss);
+        const isCompleted = liveAllHit || liveAnyMiss;
+        const allGamesFinal = liveEvals.every(x => x.gameObj && x.gameObj.state === 'post');
+        const isNoLongerActive = isCompleted || allGamesFinal;
 
-        if (!c.settled && (liveAllHit || liveAnyMiss || c.archived)) {
-          c.settled = true;
-          c.settledResult = liveAllHit ? 'won' : (liveAnyMiss ? 'lost' : 'archived');
-          c.settledAt = c.settledAt || c.createdAt || nowIso;
-          c.settledEvals = liveEvals.map(snapshotLegEval);
-          dirty = true;
+        if (!c.settled) {
+          if (isNoLongerActive && !c.completedAt) {
+            c.completedAt = nowIso;
+            dirty = true;
+          } else if (!isNoLongerActive && c.completedAt) {
+            delete c.completedAt;
+            dirty = true;
+          }
+          const shouldArchiveNow = Boolean(c.archived)
+            || (isCompleted && autoArchive)
+            || (isNoLongerActive && isCompletedPastToday(c));
+          if (shouldArchiveNow) {
+            c.settled = true;
+            c.settledResult = liveAllHit ? 'won' : (liveAnyMiss ? 'lost' : 'archived');
+            c.settledAt = c.settledAt || c.completedAt || c.createdAt || nowIso;
+            c.settledEvals = liveEvals.map(snapshotLegEval);
+            dirty = true;
+          }
         } else if (c.settled) {
           if (!c.settledAt) { c.settledAt = c.createdAt || nowIso; dirty = true; }
           if (!c.settledResult) {
@@ -2047,6 +2145,7 @@
         delete c.settledResult;
         delete c.settledAt;
         delete c.settledEvals;
+        delete c.completedAt;
         historyExpandOverrides.delete(i);
       } else {
         const evals = (c.legs || []).map(evalLeg);
@@ -2055,7 +2154,7 @@
         c.archived = true;
         c.settled = true;
         c.settledResult = allHit ? 'won' : (anyMiss ? 'lost' : 'archived');
-        c.settledAt = c.settledAt || c.createdAt || new Date().toISOString();
+        c.settledAt = c.settledAt || c.completedAt || c.createdAt || new Date().toISOString();
         c.settledEvals = evals.map(snapshotLegEval);
       }
       localStorage.setItem('osp_cards', JSON.stringify(userCards));
@@ -2162,15 +2261,20 @@
               : (c.legs || []).map(evalLeg);
             const allHit = c.settledResult === 'won' || (!c.settledResult && evals.length > 0 && evals.every(x => x.hit));
             const anyMiss = c.settledResult === 'lost' || (!c.settledResult && evals.some(x => x.miss));
-            const out = { evals, allHit, anyMiss, isSettled: true };
+            const out = { evals, allHit, anyMiss, isSettled: true, isCompleted: allHit || anyMiss };
             outcomeCache.set(c, out);
             return out;
           }
           const evals = (c.legs || []).map(evalLeg);
           const allHit = evals.length > 0 && evals.every(x => x.hit);
           const anyMiss = evals.some(x => x.miss);
-          const isSettled = Boolean(c.archived) || allHit || anyMiss;
-          const out = { evals, allHit, anyMiss, isSettled };
+          const isCompleted = allHit || anyMiss;
+          const allGamesFinal = evals.length > 0 && evals.every(x => x.gameObj && x.gameObj.state === 'post');
+          const isNoLongerActive = isCompleted || allGamesFinal;
+          const isSettled = Boolean(c.archived)
+            || (isCompleted && autoArchive)
+            || (isNoLongerActive && isCompletedPastToday(c));
+          const out = { evals, allHit, anyMiss, isSettled, isCompleted: isNoLongerActive };
           outcomeCache.set(c, out);
           return out;
         };
@@ -2233,7 +2337,7 @@
             actionBtns = `${hedgeBtn}${imgBtn}${archBtn}${editBtn}${promoteBtn}<button class="del-btn" style="margin:0" onclick="delCard(${idx})">✕</button>`;
           }
 
-          const statusBadge = !isSampleView && isSettled
+          const statusBadge = !isSampleView && (isSettled || allHit || anyMiss)
             ? (allHit ? `<span style="margin-left:4px;padding:1px 6px;border-radius:5px;font-size:10px;font-weight:900;background:rgba(34,197,94,0.2);color:#4ade80">WON</span>` : (anyMiss ? `<span style="margin-left:4px;padding:1px 6px;border-radius:5px;font-size:10px;font-weight:900;background:rgba(239,68,68,0.2);color:#f87171">LOST</span>` : `<span style="margin-left:4px;padding:1px 6px;border-radius:5px;font-size:10px;font-weight:900;background:rgba(148,163,184,0.2);color:#cbd5e1">ARCHIVED</span>`))
             : (isOneAway ? `<span class="one-away-tag">🔥 1 LEG AWAY</span>` : '');
           const shortDt = isHistoryMode ? fmtShortDate(c.settledAt || c.createdAt) : '';
@@ -2518,7 +2622,8 @@
           const gameMap = new Map();
           const targetMap = new Map();
           activeAll.forEach(c => {
-            const { evals } = getCardOutcome(c);
+            const { evals, isCompleted } = getCardOutcome(c);
+            if (isCompleted) return;
             const bk = normBook(c.book);
             const pay = parseAmt(c.payout);
             const seenGamesOnCard = new Set();
@@ -2867,14 +2972,27 @@
         } else {
           const sortedActive = [...activeList].sort((a, b) => {
             const oa = getCardOutcome(a), ob = getCardOutcome(b);
-            const aOne = !oa.isSettled && !oa.anyMiss && oa.evals.length >= 2 && oa.evals.filter(x => x.hit).length === oa.evals.length - 1 ? 1 : 0;
-            const bOne = !ob.isSettled && !ob.anyMiss && ob.evals.length >= 2 && ob.evals.filter(x => x.hit).length === ob.evals.length - 1 ? 1 : 0;
-            return bOne - aOne;
+            const aOne = !oa.isSettled && !oa.allHit && !oa.anyMiss && oa.evals.length >= 2 && oa.evals.filter(x => x.hit).length === oa.evals.length - 1 ? 1 : 0;
+            const bOne = !ob.isSettled && !ob.allHit && !ob.anyMiss && ob.evals.length >= 2 && ob.evals.filter(x => x.hit).length === ob.evals.length - 1 ? 1 : 0;
+            const aRank = aOne ? 0 : (oa.isCompleted ? 2 : 1);
+            const bRank = bOne ? 0 : (ob.isCompleted ? 2 : 1);
+            return aRank - bRank;
           });
+          const completedActiveCnt = isDemo ? 0 : activeAll.filter(c => getCardOutcome(c).isCompleted).length;
           const cardsHtml = sortedActive.map((c, i) => renderSingleCard(c, isDemo ? i : userCards.indexOf(c), isDemo, false)).join('');
           secTitle = isDemo
             ? `<h2>Live Demo Slips <span style="font-size:13px;font-weight:600;color:var(--muted)">(${userCards.length > 0 ? 'Live sample slips — click "My Bet Cards" above for your saved slips' : 'Updates live — click "Upload a Bet Slip" or "+ Build" to track your own'})</span></h2>`
-            : `<h2>Active Bet Cards (${activeList.length})</h2>`;
+            : `<div class="act-hdr-row">
+                <h2>Active Bet Cards (${activeList.length})</h2>
+                <div class="act-hdr-ctrl">
+                  ${completedActiveCnt > 0 ? `<button class="pill" style="padding:5px 11px;font-size:11.5px;border-color:rgba(56,189,248,0.45);color:#38bdf8" onclick="archiveCompletedCards()">Archive Completed (${completedActiveCnt})</button>` : ''}
+                  <label class="toggle-wrap" title="When OFF, completed cards stay on Active Cards until you archive them manually or at the end of the day">
+                    <input type="checkbox" ${autoArchive ? 'checked' : ''} onchange="toggleAutoArchive(this.checked)">
+                    <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                    <span class="toggle-lbl">Auto-Archive</span>
+                  </label>
+                </div>
+              </div>`;
           gridWrap = cardsHtml
             ? `<div class="grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:16px;align-items:start">${cardsHtml}</div>`
             : `<p style="color:var(--muted)">${emptyText}</p>`;
