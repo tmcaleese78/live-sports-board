@@ -1441,7 +1441,7 @@
           const wxTip = wx ? (wx.indoor ? `${wx.desc || 'Indoor Dome'}` : `Kickoff Forecast: ${wx.desc ? wx.desc + ' • ' : ''}${wx.text}`) : '';
           const wxHtml = (wx && wx.text) ? `<span class="sb-wx ${wxCls}" title="${escInj(wxTip)}">${wx.icon || ''} ${escInj(wx.text)}</span>` : '';
           const footParts = [spTxt, ouTxt, wxHtml].filter(Boolean);
-          const footHtml = footParts.length
+          const footHtml = (g.state !== 'post' && footParts.length)
             ? `<div class="sb-foot">${spTxt ? `<span>${spTxt}</span>` : ''}${ouTxt ? `<span>${ouTxt}</span>` : ''}${wxHtml}</div>`
             : '';
 
