@@ -611,13 +611,18 @@
     .pace-good { background: rgba(34, 197, 94, 0.2); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.4); }
     .pace-warn { background: rgba(250, 204, 21, 0.16); color: #facc15; border: 1px solid rgba(250, 204, 21, 0.35); }
     .pace-bad { background: rgba(239, 68, 68, 0.18); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.4); }
-    .rg-games { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); margin-bottom: 18px; }
+    .rg-games { display: grid; gap: 12px; align-items: start; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); margin-bottom: 18px; }
     .rg-game-card {
       background: var(--surface); border: 1px solid rgba(56, 189, 248, 0.24); border-radius: 13px;
       padding: 11px 13px; cursor: pointer; transition: border-color 0.15s ease;
     }
     .rg-game-card:hover { border-color: #38bdf8; }
     .rg-game-card.is-live { border-color: #22c55e; }
+    .rg-riding-pill {
+      display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px;
+      background: #0f172a; color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.55);
+      font-size: 11px; font-weight: 800; letter-spacing: 0.01em; white-space: nowrap; text-shadow: none;
+    }
     .rg-list { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
     .rg-card {
       border-radius: 14px; border: 1px solid rgba(56, 189, 248, 0.2);
@@ -2494,6 +2499,9 @@
                 const gEntry = gameMap.get(gk);
                 gEntry.legCount++;
                 if (e.isLive) gEntry.isLive = true;
+                if (!gEntry.gameObj && e.gameObj) gEntry.gameObj = e.gameObj;
+                if (!gEntry.gameId && e.gameId) gEntry.gameId = e.gameId;
+                if (!gEntry.statusTxt && e.statusTxt) gEntry.statusTxt = e.statusTxt;
                 if (!seenGamesOnCard.has(gk)) { seenGamesOnCard.add(gk); gEntry.totalPay += pay; gEntry.cardCount++; }
               }
               const tk = `${e.clickType}:${String(e.name || '').toLowerCase()}`;
@@ -2515,16 +2523,33 @@
             ? `<h2>Games to Watch (${rankedGames.length})</h2><div class="rg-games">` + rankedGames.map(gm => {
                 const safeTitle = String(gm.title).replace(/'/g, "\\'");
                 const clickAttr = gm.gameId ? `onclick="openBox('${gm.sport}','${gm.gameId}','${safeTitle}')"` : '';
-                const scoreLine = gm.gameObj && gm.gameObj.state !== 'pre'
-                  ? `<div style="font-size:13px;font-weight:800;color:#f8fafc;margin-top:4px">${gm.gameObj.away} ${gm.gameObj.ascore} — ${gm.gameObj.home} ${gm.gameObj.hscore}</div>`
-                  : '';
+                const g = gm.gameObj;
+                if (g && g.state !== 'pre') {
+                  const isLive = gm.isLive || g.state === 'in';
+                  const stText = g.status || gm.statusTxt || gm.sport;
+                  const stLabel = isLive ? `<span class="sb-live-tag">● ${stText}</span>` : stText;
+                  const awayDisp = g.away_full || g.away, homeDisp = g.home_full || g.home;
+                  const aRankHtml = g.arank ? `<span class="sb-rank">#${g.arank}</span>` : '';
+                  const hRankHtml = g.hrank ? `<span class="sb-rank">#${g.hrank}</span>` : '';
+                  return `<div class="sb-card ${isLive ? 'is-live' : ''}" ${clickAttr}>
+                    <div class="sb-top"><span class="sb-badge">${stLabel}</span><span class="rg-riding-pill">${money(gm.totalPay)} riding</span></div>
+                    <div class="sb-team" style="--tm-clr:${g.bg0}">
+                      <div class="sb-left">${g.lg0 ? `<img src="${g.lg0}" loading="lazy" decoding="async">` : ''}<span class="sb-name">${aRankHtml}${awayDisp}${g.arec ? `<span class="sb-rec">(${g.arec})</span>` : ''}</span>${g.aposs ? '<span class="sb-poss" title="Possession"></span>' : ''}</div>
+                      <div class="sb-right"><span class="sb-score">${g.ascore}</span></div>
+                    </div>
+                    <div class="sb-team" style="--tm-clr:${g.bg1}">
+                      <div class="sb-left">${g.lg1 ? `<img src="${g.lg1}" loading="lazy" decoding="async">` : ''}<span class="sb-name">${hRankHtml}${homeDisp}${g.hrec ? `<span class="sb-rec">(${g.hrec})</span>` : ''}</span>${g.hposs ? '<span class="sb-poss" title="Possession"></span>' : ''}</div>
+                      <div class="sb-right"><span class="sb-score">${g.hscore}</span></div>
+                    </div>
+                    <div class="sb-foot"><span>${gm.legCount} active leg${gm.legCount === 1 ? '' : 's'} across ${gm.cardCount} slip${gm.cardCount === 1 ? '' : 's'}</span><span>${g.tv || g.league || gm.sport}</span></div>
+                  </div>`;
+                }
                 return `<div class="rg-game-card ${gm.isLive ? 'is-live' : ''}" ${clickAttr}>
                   <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
                     <span style="font-size:11px;font-weight:800;color:${gm.isLive ? '#4ade80' : '#94a3b8'}">${gm.isLive ? '● ' : ''}${gm.statusTxt || gm.sport}</span>
                     <span style="font-size:12.5px;font-weight:900;color:#38bdf8">${money(gm.totalPay)} riding</span>
                   </div>
                   <div style="font-size:14px;font-weight:800;color:#f8fafc;margin-top:4px">${gm.title}</div>
-                  ${scoreLine}
                   <div style="font-size:11.5px;font-weight:700;color:#94a3b8;margin-top:4px">${gm.legCount} active leg${gm.legCount === 1 ? '' : 's'} across ${gm.cardCount} slip${gm.cardCount === 1 ? '' : 's'}</div>
                 </div>`;
               }).join('') + `</div>`
