@@ -118,6 +118,13 @@
     .tab-btn:hover, .pill:hover {
       border-color: var(--accent); color: var(--text); transform: translateY(-1px);
     }
+    #p-team-filter {
+      background: var(--surface2); color: var(--muted);
+      border: 1px solid var(--border); border-radius: 999px;
+      padding: 8px 14px; font-weight: 600; font-size: 13px;
+      letter-spacing: 0.2px; cursor: pointer; transition: all .18s ease;
+    }
+    #p-team-filter:hover { border-color: var(--accent); color: var(--text); }
     .tab-btn.active, .pill.active {
       background: linear-gradient(135deg, #0066ff, #1d8cf8);
       color: #ffffff; border-color: #60a5fa;
@@ -738,7 +745,8 @@
       .p-cards-mobile { display: flex; flex-direction: column; gap: 9px; }
       .p-sort-wrap { display: flex; flex: 1 1 160px; }
       #p-sort-mobile { flex: 1; min-width: 0; }
-      #p-team-filter, #p-search { flex: 1 1 140px; min-width: 0; }
+      #p-team-filter { flex: 0 1 auto; min-width: 0; padding: 7px 12px; font-size: 12px !important; }
+      #p-search { flex: 1 1 140px; min-width: 0; }
       .toast {
         left: 14px; right: 14px; bottom: calc(14px + env(safe-area-inset-bottom, 0px));
         text-align: center; font-size: 12.5px;
