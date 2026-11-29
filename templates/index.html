@@ -4403,25 +4403,14 @@
         });
         const data = await res.json();
         if (data && data.ok) {
-          if (data.sent) {
-            if (msgEl) msgEl.value = '';
-            closeFeedbackModal();
-            showToast('Feedback sent to info@omnistatpro.com!');
-          } else {
-            const subj = encodeURIComponent(`[OmniStatPro] ${topic}`);
-            const bodyTxt = encodeURIComponent(`${email ? 'From: ' + email + '\n\n' : ''}${message}`);
-            window.location.href = `mailto:info@omnistatpro.com?subject=${subj}&body=${bodyTxt}`;
-            if (st) { st.style.display = 'block'; st.style.color = '#4ade80'; st.textContent = 'Opening your email app to send to info@omnistatpro.com...'; }
-            if (msgEl) msgEl.value = '';
-          }
+          if (msgEl) msgEl.value = '';
+          closeFeedbackModal();
+          showToast('Feedback sent! Thank you for helping improve OmniStatPro.');
         } else {
           if (st) { st.style.display = 'block'; st.style.color = '#f87171'; st.textContent = (data && data.error) || 'Could not send feedback.'; }
         }
       } catch (e) {
-        const subj = encodeURIComponent(`[OmniStatPro] ${topic}`);
-        const bodyTxt = encodeURIComponent(`${email ? 'From: ' + email + '\n\n' : ''}${message}`);
-        window.location.href = `mailto:info@omnistatpro.com?subject=${subj}&body=${bodyTxt}`;
-        if (st) { st.style.display = 'block'; st.style.color = '#4ade80'; st.textContent = 'Opening your email app to send to info@omnistatpro.com...'; }
+        if (st) { st.style.display = 'block'; st.style.color = '#f87171'; st.textContent = 'Connection error — please try again or email info@omnistatpro.com.'; }
       } finally {
         if (btn) { btn.disabled = false; btn.textContent = 'Send Feedback'; }
       }
