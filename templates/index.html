@@ -2188,7 +2188,7 @@
             }
           } else {
             const hedgeBtn = isOneAway ? `<button class="pill" style="padding:2px 8px;font-size:11px;margin-right:5px;border-color:rgba(245,158,11,0.65);color:#fbbf24" onclick="openHedgeModal(${idx})" title="Calculate guaranteed-profit hedge">⚖️ Hedge</button>` : '';
-            const imgBtn = `<button class="pill" style="padding:2px 7px;font-size:11px;margin-right:5px;border-color:rgba(56,189,248,0.45);color:#38bdf8" onclick="exportCardGraphic(${idx})" title="Save / Share Card Graphic">📸</button>`;
+            const imgBtn = `<button class="pill" style="padding:2px 8px;font-size:11px;margin-right:5px;border-color:rgba(74,222,128,0.45);color:#4ade80" onclick="exportCardGraphic(${idx})" title="Save / Share Card Graphic">Share</button>`;
             const archBtn = `<button class="pill" style="padding:2px 8px;font-size:11px;margin-right:5px;border-color:rgba(148,163,184,0.4);color:#cbd5e1" onclick="toggleArchiveCard(${idx})">${isSettled ? 'Reopen' : 'Archive'}</button>`;
             const editBtn = `<button class="pill" style="padding:2px 8px;font-size:11px;margin-right:5px;border-color:rgba(56,189,248,0.45);color:#38bdf8" onclick="editCard(${idx})">Edit</button>`;
             const promoteBtn = isAdminUser() ? `<button class="pill" style="padding:2px 8px;font-size:11px;margin-right:5px;border-color:rgba(250,204,21,0.45);color:#fde047" onclick="promoteCardToSample(${idx})" title="Publish as Daily Sample">+ Sample</button>` : '';
