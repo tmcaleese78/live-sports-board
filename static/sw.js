@@ -1,6 +1,8 @@
-const CACHE_NAME = 'osp-shell-v1';
+const CACHE_NAME = 'osp-shell-v2';
 const STATIC_ASSETS = [
-  '/static/favicon.png',
+  '/static/favicon.png?v=2',
+  '/static/icon-192.png?v=2',
+  '/static/icon-512.png?v=2',
   '/static/logo-dark-opt.jpg?v=3',
   '/manifest.json'
 ];
