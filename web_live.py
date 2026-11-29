@@ -83,12 +83,22 @@ def _serialize_analytics_unlocked():
     }
 
 
+def _sb_admin_headers(svc_key, extra=None):
+    k = str(svc_key or "").strip()
+    hdrs = {"apikey": k}
+    if k and not k.startswith("sb_secret_"):
+        hdrs["Authorization"] = f"Bearer {k}"
+    if extra:
+        hdrs.update(extra)
+    return hdrs
+
+
 def _load_persisted_analytics():
     svc_key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
     if not svc_key:
         return
     try:
-        hdrs = {"Authorization": f"Bearer {svc_key}", "apikey": svc_key}
+        hdrs = _sb_admin_headers(svc_key)
         r = requests.get(f"{SUPABASE_URL}/rest/v1/site_analytics?id=eq.main&select=data", headers=hdrs, timeout=6)
         if r.status_code == 404 or (r.status_code == 400 and "site_analytics" in r.text):
             _SB_ANALYTICS_STATE["checked"] = True
@@ -143,12 +153,10 @@ def _maybe_flush_analytics(force=False):
         try:
             with _ANALYTICS_LOCK:
                 snap = _serialize_analytics_unlocked()
-            hdrs = {
-                "Authorization": f"Bearer {svc_key}",
-                "apikey": svc_key,
+            hdrs = _sb_admin_headers(svc_key, {
                 "Content-Type": "application/json",
                 "Prefer": "resolution=merge-duplicates,return=minimal"
-            }
+            })
             r = requests.post(
                 f"{SUPABASE_URL}/rest/v1/site_analytics",
                 headers=hdrs,
@@ -1437,7 +1445,7 @@ def api_admin_overview():
     users_summary = {"configured": bool(svc_key), "total_users": 0, "new_7d": 0, "total_cards": 0, "active_cards": 0, "settled_cards": 0, "err": ""}
     if svc_key:
         try:
-            svc_hdrs = {"Authorization": f"Bearer {svc_key}", "apikey": svc_key}
+            svc_hdrs = _sb_admin_headers(svc_key)
             ur = requests.get(f"{SUPABASE_URL}/auth/v1/admin/users?page=1&per_page=200", headers=svc_hdrs, timeout=10)
             cr = requests.get(f"{SUPABASE_URL}/rest/v1/user_cards?select=user_id,cards_json,updated_at", headers=svc_hdrs, timeout=10)
             cards_by_uid = {}
