@@ -534,6 +534,20 @@
     .bp-opt:hover, .bp-opt.active { background: #1d8cf8; color: #ffffff; }
     .bp-opt-meta { font-size: 11px; font-weight: 700; color: #94a3b8; white-space: nowrap; }
     .bp-opt:hover .bp-opt-meta, .bp-opt.active .bp-opt-meta { color: #e0f2fe; }
+    .csel-native { display: none !important; }
+    .csel-wrap { position: relative; display: inline-flex; }
+    .csel-btn {
+      width: 100%; display: inline-flex; align-items: center; justify-content: space-between; gap: 10px;
+      background: var(--surface2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 10px; padding: 9px 12px; font-size: 13.5px; font-weight: 700;
+      font-family: inherit; cursor: pointer; text-align: left; white-space: nowrap;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .csel-btn:hover, .csel-wrap.open .csel-btn { border-color: rgba(56, 189, 248, 0.75); box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.14); }
+    .csel-lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .csel-caret { font-size: 11px; color: #94a3b8; flex-shrink: 0; transition: transform 0.15s ease; }
+    .csel-wrap.open .csel-caret { transform: rotate(180deg); color: #38bdf8; }
+    .csel-wrap .bp-menu { min-width: 100%; width: max-content; max-width: min(90vw, 340px); }
     .hist-date-hdr {
       display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
       margin: 18px 0 10px; padding: 8px 13px; border-radius: 10px;
@@ -757,10 +771,11 @@
       .builder { padding: 14px; border-radius: 14px; }
       .row-flex { gap: 8px; margin-bottom: 10px; }
       input, select, textarea, .search-box { font-size: 16px !important; }
-      #b-cost, #b-pay, #b-target, #b-spread, #b-total, #b-stat, #b-prop-ou, #b-book, #b-type, #b-sport {
+      #b-cost, #b-pay, #b-target, #b-spread, #b-total, #b-stat, #b-prop-ou, #b-book, #b-type, #b-sport, .builder .csel-wrap {
         flex: 1 1 130px; min-width: 0; width: auto !important;
       }
       .bp-wrap { flex: 1 1 100%; min-width: 0; }
+      #slip-book-modal .csel-wrap { flex: none; width: 100% !important; }
       .leg-chip { padding: 8px 10px; font-size: 12.5px; }
       .modal-bg { padding: 10px; }
       .modal-box { padding: 14px; max-height: 90dvh; border-radius: 14px; }
@@ -1931,6 +1946,7 @@
       if (bookEl) bookEl.value = c.book || 'FanDuel';
       if (costEl) costEl.value = c.cost || '';
       if (payEl) payEl.value = c.payout || '';
+      if (typeof syncAllCustomSelects === 'function') syncAllCustomSelects();
       setBuilderEditUI(true);
       renderDraft();
       showToast(`Editing ${c.book || 'Bet'} card — update legs or amounts and click Update`);
@@ -2721,6 +2737,7 @@
         const lbl = `${g.away_full || g.away} @ ${g.home_full || g.home}`;
         return `<option value="${lbl}">${lbl}</option>`;
       }).join('');
+      if (typeof syncAllCustomSelects === 'function') syncAllCustomSelects();
     }
 
     function addLeg() {
@@ -2960,6 +2977,7 @@
       if (sel && mainBook && ['FanDuel', 'DraftKings', 'PrizePicks', 'Underdog', 'Kalshi'].includes(mainBook.value)) {
         sel.value = mainBook.value;
       }
+      if (typeof syncAllCustomSelects === 'function') syncAllCustomSelects();
       if (modal) modal.style.display = 'flex';
     }
 
@@ -2973,6 +2991,7 @@
       pendingOcrBook = (sel && sel.value) || 'FanDuel';
       const bookEl = document.getElementById('b-book');
       if (bookEl) bookEl.value = pendingOcrBook;
+      if (typeof syncAllCustomSelects === 'function') syncAllCustomSelects();
       closeSlipBookPicker();
       const fileInput = document.getElementById('slip-file');
       if (fileInput) fileInput.click();
@@ -5637,6 +5656,103 @@
         if (ps && ps.classList.contains('open')) closePlayerSearch();
       }
     });
+
+    // =========================================================================
+    // 11C. CUSTOM DARK-BLUE SELECT DROPDOWNS FOR BET CARD BUILDER
+    // =========================================================================
+    const _customSelectSyncs = [];
+    function closeAllCustomSelects(exceptWrap = null) {
+      document.querySelectorAll('.csel-wrap.open').forEach(w => {
+        if (w !== exceptWrap) {
+          w.classList.remove('open');
+          const m = w.querySelector('.bp-menu');
+          if (m) m.classList.remove('open');
+        }
+      });
+    }
+    function syncAllCustomSelects() {
+      _customSelectSyncs.forEach(fn => fn());
+    }
+    (function initBuilderCustomSelects() {
+      const ids = ['slip-book-select', 'b-book', 'b-type', 'b-sport', 'b-stat', 'b-prop-ou', 'b-team', 'b-game', 'b-ou'];
+      ids.forEach(id => {
+        const sel = document.getElementById(id);
+        if (!sel || sel.dataset.cselDone) return;
+        sel.dataset.cselDone = '1';
+        const wrap = document.createElement('div');
+        wrap.className = 'csel-wrap';
+        if (id === 'slip-book-select') {
+          wrap.style.cssText = 'display:block;width:100%;margin-bottom:14px';
+        } else if (id === 'b-team' || id === 'b-game') {
+          wrap.style.cssText = 'flex:1;min-width:200px';
+        }
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'csel-btn';
+        btn.innerHTML = `<span class="csel-lbl"></span><span class="csel-caret">▾</span>`;
+        const menu = document.createElement('div');
+        menu.className = 'bp-menu';
+
+        sel.parentNode.insertBefore(wrap, sel);
+        wrap.appendChild(sel);
+        wrap.appendChild(btn);
+        wrap.appendChild(menu);
+        sel.classList.add('csel-native');
+
+        const sync = () => {
+          const opts = Array.from(sel.options || []);
+          const curOpt = opts.find(o => o.value === sel.value) || opts[0];
+          const lblEl = btn.querySelector('.csel-lbl');
+          if (lblEl) lblEl.textContent = curOpt ? curOpt.textContent : 'Select...';
+          menu.innerHTML = opts.map(o => {
+            const isSel = curOpt && o.value === curOpt.value;
+            return `<div class="bp-opt ${isSel ? 'active' : ''}" data-val="${escInj(o.value)}"><span>${escInj(o.textContent)}</span></div>`;
+          }).join('');
+        };
+
+        menu.addEventListener('click', e => {
+          const item = e.target.closest('.bp-opt');
+          if (!item) return;
+          const val = item.getAttribute('data-val');
+          if (sel.value !== val) {
+            sel.value = val;
+            sel.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+          sync();
+          closeAllCustomSelects();
+        });
+
+        btn.addEventListener('click', e => {
+          e.stopPropagation();
+          const willOpen = !wrap.classList.contains('open');
+          closeAllCustomSelects(wrap);
+          closeBuilderPlayerMenu();
+          if (willOpen) {
+            sync();
+            wrap.classList.add('open');
+            menu.classList.add('open');
+            const act = menu.querySelector('.bp-opt.active');
+            if (act) act.scrollIntoView({ block: 'nearest' });
+          } else {
+            wrap.classList.remove('open');
+            menu.classList.remove('open');
+          }
+        });
+
+        sel.addEventListener('change', sync);
+        const mo = new MutationObserver(sync);
+        mo.observe(sel, { childList: true });
+        _customSelectSyncs.push(sync);
+        sync();
+      });
+
+      document.addEventListener('click', e => {
+        if (!e.target.closest('.csel-wrap')) closeAllCustomSelects();
+      });
+      document.addEventListener('keydown', e => {
+        if (e.key === 'Escape') closeAllCustomSelects();
+      });
+    })();
 
     (function initModalScrollLock() {
       const syncLock = () => {
