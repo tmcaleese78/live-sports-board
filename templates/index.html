@@ -279,6 +279,7 @@
     .sb-left img { width: 30px; height: 30px; object-fit: contain; flex-shrink: 0; }
     .sb-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
     .sb-rec { font-size: 12px; font-weight: 600; color: var(--muted); margin-left: 5px; }
+    .sb-rank { color: #facc15; font-size: 12.5px; font-weight: 900; margin-right: 4px; letter-spacing: 0.02em; }
     .sb-poss {
       width: 8px; height: 8px; border-radius: 50%;
       background: #facc15; box-shadow: 0 0 8px #facc15; flex-shrink: 0;
@@ -1417,7 +1418,10 @@
         html += `<h2>${lg} Games (${list.length})</h2><div class="grid">` + list.map(g => {
           const isLive = g.state === 'in', stLabel = isLive ? `<span class="sb-live-tag">● ${g.status}</span>` : g.status;
           const awayDisp = g.away_full || g.away, homeDisp = g.home_full || g.home;
-          const safeAway = String(awayDisp).replace(/'/g, "\\'"), safeHome = String(homeDisp).replace(/'/g, "\\'");
+          const aRankTxt = g.arank ? `#${g.arank} ` : '', hRankTxt = g.hrank ? `#${g.hrank} ` : '';
+          const aRankHtml = g.arank ? `<span class="sb-rank">#${g.arank}</span>` : '';
+          const hRankHtml = g.hrank ? `<span class="sb-rank">#${g.hrank}</span>` : '';
+          const safeAway = String(aRankTxt + awayDisp).replace(/'/g, "\\'"), safeHome = String(hRankTxt + homeDisp).replace(/'/g, "\\'");
           const gameLbl = `${safeAway} @ ${safeHome}`;
 
           const oddsStr = String(g.odds || '');
@@ -1433,11 +1437,11 @@
           return `<div class="sb-card ${isLive ? 'is-live' : ''}" style="cursor:pointer" onclick="openBox('${lg}','${g.id}','${gameLbl}')">
             <div class="sb-top"><span class="sb-badge">${stLabel}</span><span>${g.tv || g.league}</span></div>
             <div class="sb-team" style="--tm-clr:${g.bg0}">
-              <div class="sb-left">${g.lg0 ? `<img src="${g.lg0}" loading="lazy" decoding="async">` : ''}<span class="sb-name">${awayDisp}${g.arec ? `<span class="sb-rec">(${g.arec})</span>` : ''}</span>${g.aposs ? '<span class="sb-poss" title="Possession"></span>' : ''}</div>
+              <div class="sb-left">${g.lg0 ? `<img src="${g.lg0}" loading="lazy" decoding="async">` : ''}<span class="sb-name">${aRankHtml}${awayDisp}${g.arec ? `<span class="sb-rec">(${g.arec})</span>` : ''}</span>${g.aposs ? '<span class="sb-poss" title="Possession"></span>' : ''}</div>
               <div class="sb-right"><span class="sb-score">${g.state === 'pre' ? '—' : g.ascore}</span></div>
             </div>
             <div class="sb-team" style="--tm-clr:${g.bg1}">
-              <div class="sb-left">${g.lg1 ? `<img src="${g.lg1}" loading="lazy" decoding="async">` : ''}<span class="sb-name">${homeDisp}${g.hrec ? `<span class="sb-rec">(${g.hrec})</span>` : ''}</span>${g.hposs ? '<span class="sb-poss" title="Possession"></span>' : ''}</div>
+              <div class="sb-left">${g.lg1 ? `<img src="${g.lg1}" loading="lazy" decoding="async">` : ''}<span class="sb-name">${hRankHtml}${homeDisp}${g.hrec ? `<span class="sb-rec">(${g.hrec})</span>` : ''}</span>${g.hposs ? '<span class="sb-poss" title="Possession"></span>' : ''}</div>
               <div class="sb-right"><span class="sb-score">${g.state === 'pre' ? '—' : g.hscore}</span></div>
             </div>
             ${footHtml}

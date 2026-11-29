@@ -364,8 +364,18 @@ def clean_hex(val, fallback):
     s = str(val or "").strip().lstrip("#")
     return f"#{s}" if len(s) == 6 else fallback
 
+def _extract_rank(comp_obj):
+    try:
+        r = int((comp_obj.get("curatedRank") or {}).get("current") or 0)
+        return r if 1 <= r <= 25 else 0
+    except Exception:
+        return 0
+
 def parse_scoreboard(sport_path, lg_code, fast=False):
-    sb = fetch_json(f"https://{HOST}/apis/site/v2/sports/{sport_path}/scoreboard", timeout=6)
+    sb_url = f"https://{HOST}/apis/site/v2/sports/{sport_path}/scoreboard"
+    if lg_code == "cfb":
+        sb_url += "?groups=80&limit=200"
+    sb = fetch_json(sb_url, timeout=6)
     events = list(sb.get("events", list()))
     if lg_code == "nfl" and events and all(
         ev.get("status", {}).get("type", {}).get("state") == "post" for ev in events
@@ -414,12 +424,15 @@ def parse_scoreboard(sport_path, lg_code, fast=False):
         lg0 = a_tm.get("logo") or next((x.get("href", "") for x in a_tm.get("logos", list())), "")
         lg1 = h_tm.get("logo") or next((x.get("href", "") for x in h_tm.get("logos", list())), "")
         sort_rank = 0 if state == "in" else (1 if state == "pre" else 2)
+        a_rank = _extract_rank(away) if lg_code == "cfb" else 0
+        h_rank = _extract_rank(home) if lg_code == "cfb" else 0
+        top_rank = min([r for r in (a_rank, h_rank) if r > 0], default=99)
         games.append({
-            "rank": sort_rank, "date": str(ev.get("date", "")),
+            "rank": sort_rank, "top_rank": top_rank, "date": str(ev.get("date", "")),
             "id": eid, "league": lg_code.upper(), "state": state, "status": status,
             "tv": tv, "odds": odds_txt,
-            "away": a_name, "away_full": a_full, "arec": a_rec, "ascore": str(away.get("score", "0")), "aposs": (poss_id == str(away.get("id", "")) and state == "in"),
-            "home": h_name, "home_full": h_full, "hrec": h_rec, "hscore": str(home.get("score", "0")), "hposs": (poss_id == str(home.get("id", "")) and state == "in"),
+            "away": a_name, "away_full": a_full, "arank": a_rank, "arec": a_rec, "ascore": str(away.get("score", "0")), "aposs": (poss_id == str(away.get("id", "")) and state == "in"),
+            "home": h_name, "home_full": h_full, "hrank": h_rank, "hrec": h_rec, "hscore": str(home.get("score", "0")), "hposs": (poss_id == str(home.get("id", "")) and state == "in"),
             "bg0": bg0, "fg0": "#ffffff", "lg0": lg0,
             "bg1": bg1, "fg1": "#ffffff", "lg1": lg1
         })
@@ -435,7 +448,7 @@ def parse_scoreboard(sport_path, lg_code, fast=False):
         if state != "pre":
             box_tasks.append({"eid": eid, "team_meta": team_meta, "status": status, "state": state})
     if fast:
-        games.sort(key=lambda g: (g["rank"], g["date"]))
+        games.sort(key=lambda g: (g["rank"], g.get("top_rank", 99), g["date"]))
         return games, []
     if lg_code in ("nfl", "nba"):
         loaded_abs = {r["ab"] for r in roster_tasks}
@@ -527,7 +540,7 @@ def parse_scoreboard(sport_path, lg_code, fast=False):
                 continue
             seen_p.add((ab, nm))
             players.append({"id": p.get("id", ""), "name": nm, "team": ab, "pos": pos, "league": lg_code.upper(), "status": status, "state": state, "bg": m["bg"], "logo": m["logo"], "stats": {}})
-    games.sort(key=lambda g: (g["rank"], g["date"]))
+    games.sort(key=lambda g: (g["rank"], g.get("top_rank", 99), g["date"]))
     return games, players
 
 _INJURY_CACHE = {"ts": 0.0, "data": {"NFL": [], "NBA": []}}
