@@ -367,16 +367,23 @@
       font-weight: 700; font-size: 13px; padding: 11px 18px; border-radius: 999px;
       box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5); display: none; z-index: 99;
     }
+    html:has(.modal-bg.open), body:has(.modal-bg.open),
+    html.modal-lock, body.modal-lock {
+      overflow: hidden !important;
+      overscroll-behavior: none;
+    }
     .modal-bg {
       position: fixed; inset: 0; background: rgba(2, 5, 12, 0.82);
       backdrop-filter: blur(8px); display: none; align-items: center;
       justify-content: center; padding: 16px; z-index: 100;
+      overscroll-behavior: contain;
     }
     .modal-bg.open { display: flex; }
     .modal-box {
       width: 100%; max-width: 820px; max-height: 86vh; overflow-y: auto;
       background: #0b1222; border: 1px solid rgba(56, 189, 248, 0.35);
       border-radius: 18px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85); padding: 20px;
+      overscroll-behavior: contain;
     }
     .modal-hdr {
       display: flex; justify-content: space-between; align-items: center;
@@ -5280,6 +5287,15 @@
         }
       }
     }
+    (function initModalScrollLock() {
+      const syncLock = () => {
+        const anyOpen = Boolean(document.querySelector('.modal-bg.open'));
+        document.documentElement.classList.toggle('modal-lock', anyOpen);
+        document.body.classList.toggle('modal-lock', anyOpen);
+      };
+      const obs = new MutationObserver(syncLock);
+      document.querySelectorAll('.modal-bg').forEach(el => obs.observe(el, { attributes: true, attributeFilter: ['class'] }));
+    })();
   </script>
 </body>
 </html>
