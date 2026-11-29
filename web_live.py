@@ -1,3 +1,4 @@
+import atexit
 import os
 import re
 import gzip
@@ -44,7 +45,8 @@ _ANALYTICS = {
 }
 _IP_GEO_CACHE = {}
 _IP_GEO_LOCK = threading.Lock()
-_SB_ANALYTICS_STATE = {"checked": False, "enabled": False, "last_flush": 0.0}
+_SB_ANALYTICS_STATE = {"checked": False, "enabled": False, "loaded": False, "last_flush": 0.0, "err": ""}
+_SB_LOAD_EVENT = threading.Event()
 
 
 def _today_utc():
@@ -85,7 +87,7 @@ def _serialize_analytics_unlocked():
 
 def _sb_admin_headers(svc_key, extra=None):
     k = str(svc_key or "").strip()
-    hdrs = {"apikey": k}
+    hdrs = {"apikey": k, "User-Agent": "OmniStatPro-Server/1.0"}
     if k and not k.startswith("sb_secret_"):
         hdrs["Authorization"] = f"Bearer {k}"
     if extra:
@@ -96,17 +98,16 @@ def _sb_admin_headers(svc_key, extra=None):
 def _load_persisted_analytics():
     svc_key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
     if not svc_key:
+        _SB_ANALYTICS_STATE["loaded"] = True
+        _SB_LOAD_EVENT.set()
         return
     try:
         hdrs = _sb_admin_headers(svc_key)
         r = requests.get(f"{SUPABASE_URL}/rest/v1/site_analytics?id=eq.main&select=data", headers=hdrs, timeout=6)
-        if r.status_code == 404 or (r.status_code == 400 and "site_analytics" in r.text):
-            _SB_ANALYTICS_STATE["checked"] = True
-            _SB_ANALYTICS_STATE["enabled"] = False
-            return
         if r.ok:
             _SB_ANALYTICS_STATE["checked"] = True
             _SB_ANALYTICS_STATE["enabled"] = True
+            _SB_ANALYTICS_STATE["err"] = ""
             rows = r.json() or []
             if rows and isinstance(rows[0].get("data"), dict):
                 saved = rows[0]["data"]
@@ -135,8 +136,44 @@ def _load_persisted_analytics():
                         _ANALYTICS["recent_visits"] = (list(_ANALYTICS["recent_visits"]) + list(saved["recent_visits"]))[:100]
                     if saved.get("recent_feedback"):
                         _ANALYTICS["recent_feedback"] = (list(_ANALYTICS["recent_feedback"]) + list(saved["recent_feedback"]))[:25]
-    except Exception:
-        pass
+        else:
+            _SB_ANALYTICS_STATE["checked"] = True
+            _SB_ANALYTICS_STATE["enabled"] = False
+            _SB_ANALYTICS_STATE["err"] = f"HTTP {r.status_code}: {r.text[:140]}"
+    except Exception as exc:
+        _SB_ANALYTICS_STATE["err"] = str(exc)[:140]
+    finally:
+        _SB_ANALYTICS_STATE["loaded"] = True
+        _SB_LOAD_EVENT.set()
+
+
+def _flush_analytics_sync():
+    svc_key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+    if not svc_key:
+        return False
+    # Never overwrite Supabase before initial load finishes!
+    if not _SB_LOAD_EVENT.wait(timeout=4):
+        return False
+    try:
+        with _ANALYTICS_LOCK:
+            snap = _serialize_analytics_unlocked()
+        hdrs = _sb_admin_headers(svc_key, {
+            "Content-Type": "application/json",
+            "Prefer": "resolution=merge-duplicates,return=minimal"
+        })
+        r = requests.post(
+            f"{SUPABASE_URL}/rest/v1/site_analytics?on_conflict=id",
+            headers=hdrs,
+            json={"id": "main", "data": snap, "updated_at": datetime.now(timezone.utc).isoformat()},
+            timeout=6
+        )
+        _SB_ANALYTICS_STATE["checked"] = True
+        _SB_ANALYTICS_STATE["enabled"] = bool(r.ok)
+        _SB_ANALYTICS_STATE["err"] = "" if r.ok else f"HTTP {r.status_code}: {r.text[:140]}"
+        return bool(r.ok)
+    except Exception as exc:
+        _SB_ANALYTICS_STATE["err"] = str(exc)[:140]
+        return False
 
 
 def _maybe_flush_analytics(force=False):
@@ -144,30 +181,15 @@ def _maybe_flush_analytics(force=False):
     if not svc_key:
         return
     now = time.time()
-    if _SB_ANALYTICS_STATE["checked"] and not _SB_ANALYTICS_STATE["enabled"] and (now - _SB_ANALYTICS_STATE["last_flush"]) < 300:
+    if not force and _SB_ANALYTICS_STATE["checked"] and not _SB_ANALYTICS_STATE["enabled"] and (now - _SB_ANALYTICS_STATE["last_flush"]) < 120:
         return
-    if not force and (now - _SB_ANALYTICS_STATE["last_flush"]) < 30:
+    if not force and (now - _SB_ANALYTICS_STATE["last_flush"]) < 5:
         return
     _SB_ANALYTICS_STATE["last_flush"] = now
-    def _do_flush():
-        try:
-            with _ANALYTICS_LOCK:
-                snap = _serialize_analytics_unlocked()
-            hdrs = _sb_admin_headers(svc_key, {
-                "Content-Type": "application/json",
-                "Prefer": "resolution=merge-duplicates,return=minimal"
-            })
-            r = requests.post(
-                f"{SUPABASE_URL}/rest/v1/site_analytics",
-                headers=hdrs,
-                json={"id": "main", "data": snap, "updated_at": datetime.now(timezone.utc).isoformat()},
-                timeout=6
-            )
-            _SB_ANALYTICS_STATE["checked"] = True
-            _SB_ANALYTICS_STATE["enabled"] = bool(r.ok)
-        except Exception:
-            pass
-    threading.Thread(target=_do_flush, daemon=True).start()
+    threading.Thread(target=_flush_analytics_sync, daemon=True).start()
+
+
+atexit.register(_flush_analytics_sync)
 
 
 def _resolve_ip_location(ip):
@@ -274,7 +296,7 @@ def _record_page_visit():
                 with _ANALYTICS_LOCK:
                     visit_rec["location"] = loc
                     _ANALYTICS["locations"][loc] = _ANALYTICS["locations"].get(loc, 0) + 1
-                _maybe_flush_analytics()
+            _maybe_flush_analytics()
         threading.Thread(target=_bg_geo, daemon=True).start()
     else:
         _maybe_flush_analytics()
@@ -1398,6 +1420,10 @@ def api_admin_overview():
     if not (caller_email.endswith("@omnistatpro.com") or caller_email in allowed_extra):
         return jsonify({"ok": False, "error": "Forbidden"}), 403
 
+    # Ensure latest analytics are synced to Supabase when admin opens dashboard
+    if os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip():
+        _flush_analytics_sync()
+
     # Build traffic & scan snapshot (including continuous 48h hourly & 30d daily series for line charts)
     now_dt = datetime.now(timezone.utc)
     today = now_dt.strftime("%Y-%m-%d")
@@ -1423,6 +1449,7 @@ def api_admin_overview():
         traffic = {
             "started_at": _ANALYTICS["started_at"],
             "persisted": bool(_SB_ANALYTICS_STATE["enabled"]),
+            "persist_err": _SB_ANALYTICS_STATE.get("err", ""),
             "today_views": today_stats["views"],
             "today_visitors": len(today_stats["visitors"]),
             "total_views": sum(d["views"] for d in days_list),

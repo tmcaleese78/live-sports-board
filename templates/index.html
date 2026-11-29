@@ -4319,9 +4319,10 @@
 
         const persistTip = (us.configured && !tr.persisted)
           ? `<div class="an-card" style="margin-top:14px;border-color:rgba(56,189,248,0.3)">
-              <div style="font-size:12px;font-weight:800;color:#38bdf8;margin-bottom:4px">💡 Optional: Keep Visit History Across Railway Deploys</div>
-              <div style="font-size:12px;color:#cbd5e1;line-height:1.5">Run this 1-line SQL once in <em>Supabase → SQL Editor</em> so traffic graphs, locations &amp; history survive deploys automatically:<br>
-              <code style="display:block;margin-top:6px;padding:7px 9px;background:#02050c;border-radius:7px;color:#4ade80;font-size:11.5px;overflow-x:auto">create table if not exists site_analytics (id text primary key, data jsonb, updated_at timestamptz default now());</code></div>
+              <div style="font-size:12px;font-weight:800;color:#38bdf8;margin-bottom:4px">💡 Keep Visit History Across Railway Deploys</div>
+              ${tr.persist_err ? `<div style="font-size:11.5px;color:#f87171;font-weight:700;margin-bottom:5px">Sync status: ${escH(tr.persist_err)}</div>` : ''}
+              <div style="font-size:12px;color:#cbd5e1;line-height:1.5">Run this SQL once in <em>Supabase → SQL Editor</em> so traffic graphs, locations &amp; history survive deploys automatically:<br>
+              <code style="display:block;margin-top:6px;padding:7px 9px;background:#02050c;border-radius:7px;color:#4ade80;font-size:11.5px;overflow-x:auto">create table if not exists site_analytics (id text primary key, data jsonb, updated_at timestamptz default now()); alter table site_analytics enable row level security;</code></div>
             </div>`
           : '';
 
