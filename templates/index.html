@@ -496,6 +496,13 @@
       margin-bottom: 8px; cursor: pointer; transition: border-color 0.15s ease;
     }
     .inj-row:hover { border-color: rgba(56, 189, 248, 0.48); }
+    .ps-row {
+      display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 10px;
+      background: rgba(15, 23, 42, 0.9); border: 1px solid rgba(56, 189, 248, 0.16);
+      margin-bottom: 7px; cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .ps-row:hover { border-color: rgba(56, 189, 248, 0.55); background: rgba(17, 27, 51, 0.96); }
+    .ps-logo { width: 30px; height: 30px; object-fit: contain; flex-shrink: 0; }
     .hist-date-hdr {
       display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
       margin: 18px 0 10px; padding: 8px 13px; border-radius: 10px;
@@ -757,6 +764,7 @@
         <img class="brand-logo logo-dark" src="/static/logo-dark-opt.jpg?v=3" alt="OmniStatPro" width="880" height="293" decoding="async" fetchpriority="high">
       </div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <button class="pill" onclick="openPlayerSearch()" style="border-color:rgba(56,189,248,0.5);color:#38bdf8" title="Search any NFL or NBA player (/)">🔍 Player</button>
         <button class="pill" id="install-app-btn" onclick="triggerInstallApp()" style="display:none;border-color:rgba(74,222,128,0.5);color:#4ade80">📲 Install App</button>
         <button class="pill" id="admin-dash-btn" onclick="openAdminDashboard()" style="display:none;border-color:rgba(250,204,21,0.55);color:#facc15">Admin</button>
         <button class="pill" onclick="openFeedbackModal()" style="border-color:rgba(148,163,184,0.4);color:#cbd5e1">Contact / Feedback</button>
@@ -1097,6 +1105,25 @@
         <input id="inj-search" placeholder="Filter player or team..." oninput="renderInjuriesModal()" style="flex:1;min-width:150px;padding:6px 10px;font-size:12.5px">
       </div>
       <div id="inj-list" style="max-height:62vh;overflow-y:auto;padding-right:2px"></div>
+    </div>
+  </div>
+
+  <div class="modal-bg" id="psearch-modal" onclick="if(event.target===this)closePlayerSearch()">
+    <div class="modal-box" style="max-width:600px">
+      <div class="modal-hdr">
+        <strong style="font-size:18px;color:#f8fafc">🔍 Player Search</strong>
+        <button class="pill" onclick="closePlayerSearch()">✕ Close</button>
+      </div>
+      <div class="row-flex" style="margin-bottom:10px">
+        <input id="ps-input" type="search" placeholder="Search any NFL or NBA player or team..." oninput="renderPlayerSearch()" style="flex:1;min-width:190px;font-weight:700">
+      </div>
+      <div class="row-flex" style="margin-bottom:10px">
+        <button class="pill active" data-pslg="ALL" onclick="setPsLg('ALL')">All Players</button>
+        <button class="pill" data-pslg="NFL" onclick="setPsLg('NFL')">NFL</button>
+        <button class="pill" data-pslg="NBA" onclick="setPsLg('NBA')">NBA</button>
+        <span id="ps-count" style="margin-left:auto;font-size:11.5px;font-weight:700;color:#94a3b8"></span>
+      </div>
+      <div id="ps-results" style="max-height:58vh;overflow-y:auto;padding-right:2px"></div>
     </div>
   </div>
 
@@ -1580,22 +1607,24 @@
 
       const statVal = (p, k) => Number(p && p.stats && p.stats[k]) || 0;
       const hasAnyStat = p => Boolean(p && p.stats && Object.values(p.stats).some(v => (Number(v) || 0) !== 0));
-      const allActive = ((liveData.players && liveData.players[curPlg]) || []).filter(hasAnyStat);
+      const fullRoster = (liveData.players && liveData.players[curPlg]) || [];
+      const allActive = fullRoster.filter(hasAnyStat);
 
       const catStatKeys = {
         PASS: ['PASS YDS', 'PASS TD', 'COMP', 'PASS ATT'],
         RUSH: ['RUSH YDS', 'RUSH ATT', 'RUSH TD'],
         REC: ['REC', 'REC YDS', 'REC TGTS', 'REC TD']
       };
-      const catFiltered = (curPlg === 'NFL' && curPcat !== 'ALL' && catStatKeys[curPcat])
-        ? allActive.filter(p => catStatKeys[curPcat].some(k => statVal(p, k) !== 0))
-        : allActive;
+      const q = (document.getElementById('p-search').value || '').trim().toLowerCase();
+      const basePool = q.length >= 2 ? fullRoster : allActive;
+      const catFiltered = (!q && curPlg === 'NFL' && curPcat !== 'ALL' && catStatKeys[curPcat])
+        ? basePool.filter(p => catStatKeys[curPcat].some(k => statVal(p, k) !== 0))
+        : basePool;
 
       const tSel = document.getElementById('p-team-filter');
       const prevT = tSel ? (tSel.value || 'ALL') : 'ALL';
       const teams = [...new Set(catFiltered.map(p => p.team).filter(Boolean))].sort();
       if (tSel) tSel.innerHTML = `<option value="ALL">All Teams</option>` + teams.map(t => `<option value="${t}" ${t === prevT ? 'selected' : ''}>${t}</option>`).join('');
-      const q = (document.getElementById('p-search').value || '').toLowerCase();
       const tf = tSel ? tSel.value : 'ALL';
       let list = catFiltered.filter(p => (tf === 'ALL' || p.team === tf) && (p.name.toLowerCase().includes(q) || p.team.toLowerCase().includes(q)));
 
@@ -5330,6 +5359,156 @@
         }
       }
     }
+    // =========================================================================
+    // 11B. GLOBAL PLAYER SEARCH MODAL (ALL 32 NFL + 30 NBA ROSTERS)
+    // =========================================================================
+    let _psLg = 'ALL';
+    let _recentPlayerSearches = [];
+    try { _recentPlayerSearches = JSON.parse(localStorage.getItem('osp_recent_ps') || '[]'); } catch (_) {}
+
+    function openPlayerSearch() {
+      document.getElementById('psearch-modal').classList.add('open');
+      renderPlayerSearch();
+      setTimeout(() => {
+        const inp = document.getElementById('ps-input');
+        if (inp) { inp.focus(); inp.select(); }
+      }, 40);
+    }
+
+    function closePlayerSearch() {
+      document.getElementById('psearch-modal').classList.remove('open');
+    }
+
+    function setPsLg(lg) {
+      _psLg = lg || 'ALL';
+      document.querySelectorAll('[data-pslg]').forEach(b => b.classList.toggle('active', b.dataset.pslg === _psLg));
+      renderPlayerSearch();
+    }
+
+    function selectSearchedPlayer(lg, pid, name) {
+      if (name) {
+        _recentPlayerSearches = [{ lg, pid, name }, ..._recentPlayerSearches.filter(x => !(x.lg === lg && x.name === name))].slice(0, 8);
+        try { localStorage.setItem('osp_recent_ps', JSON.stringify(_recentPlayerSearches)); } catch (_) {}
+      }
+      closePlayerSearch();
+      if (pid) openPlayerCard(lg, pid, name);
+      else showToast(`Player profile unavailable for ${name}`);
+    }
+
+    function _psStatSnippet(p) {
+      const s = (p && p.stats) || {};
+      const parts = [];
+      if (p.league === 'NBA') {
+        if (s['PTS']) parts.push(`${s['PTS']} PTS`);
+        if (s['REB']) parts.push(`${s['REB']} REB`);
+        if (s['AST']) parts.push(`${s['AST']} AST`);
+      } else {
+        if (s['PASS YDS']) parts.push(`${s['PASS YDS']} Pass Yds`);
+        if (s['RUSH YDS']) parts.push(`${s['RUSH YDS']} Rush Yds`);
+        if (s['REC YDS']) parts.push(`${s['REC YDS']} Rec Yds`);
+        if (s['REC']) parts.push(`${s['REC']} Rec`);
+        if (s['TD'] || s['PASS TD']) parts.push(`${(s['TD'] || 0) + (s['PASS TD'] || 0)} TD`);
+      }
+      return parts.slice(0, 3).join(' · ');
+    }
+
+    function renderPlayerSearch() {
+      const out = document.getElementById('ps-results');
+      const cntEl = document.getElementById('ps-count');
+      if (!out) return;
+      const q = (document.getElementById('ps-input') && document.getElementById('ps-input').value || '').trim().toLowerCase();
+      const lgs = _psLg === 'ALL' ? ['NFL', 'NBA'] : [_psLg];
+      const pool = [];
+      lgs.forEach(lg => {
+        ((liveData.players && liveData.players[lg]) || []).forEach(p => {
+          if (p && p.name) pool.push(p);
+        });
+      });
+
+      if (!pool.length) {
+        if (cntEl) cntEl.textContent = '';
+        out.innerHTML = '<p style="color:var(--muted);padding:8px 2px">Loading NFL &amp; NBA rosters...</p>';
+        return;
+      }
+
+      let matches = [];
+      let headerNote = '';
+      if (!q) {
+        // Show recent searches first, then currently live/active leaders
+        const recMapped = _recentPlayerSearches
+          .filter(r => _psLg === 'ALL' || r.lg === _psLg)
+          .map(r => pool.find(p => (r.pid && p.id === r.pid) || (p.league === r.lg && p.name.toLowerCase() === String(r.name || '').toLowerCase())))
+          .filter(Boolean);
+        const activeScored = pool
+          .filter(p => p.stats && Object.values(p.stats).some(v => (Number(v) || 0) > 0))
+          .sort((a, b) => {
+            const sa = (a.stats['PASS YDS'] || 0) * 0.4 + (a.stats['RUSH YDS'] || 0) + (a.stats['REC YDS'] || 0) + (a.stats['PTS'] || 0) * 3;
+            const sb = (b.stats['PASS YDS'] || 0) * 0.4 + (b.stats['RUSH YDS'] || 0) + (b.stats['REC YDS'] || 0) + (b.stats['PTS'] || 0) * 3;
+            return sb - sa;
+          });
+        const seen = new Set();
+        [...recMapped, ...activeScored, ...pool].forEach(p => {
+          const k = `${p.league}:${p.id || p.name}`;
+          if (!seen.has(k) && matches.length < 24) {
+            seen.add(k);
+            matches.push(p);
+          }
+        });
+        headerNote = recMapped.length ? 'Recent & Active Players' : `${pool.length.toLocaleString()} NFL & NBA players searchable`;
+      } else {
+        const tokens = q.split(/\s+/).filter(Boolean);
+        matches = pool.filter(p => {
+          const hay = `${p.name} ${p.team || ''} ${p.pos || ''} ${p.league || ''}`.toLowerCase();
+          return tokens.every(t => hay.includes(t));
+        }).sort((a, b) => {
+          const an = a.name.toLowerCase(), bn = b.name.toLowerCase();
+          const aStart = an.startsWith(q) ? 0 : (an.includes(' ' + q) ? 1 : 2);
+          const bStart = bn.startsWith(q) ? 0 : (bn.includes(' ' + q) ? 1 : 2);
+          if (aStart !== bStart) return aStart - bStart;
+          const aLive = a.state === 'in' ? 0 : (a.stats && Object.values(a.stats).some(v => Number(v) > 0) ? 1 : 2);
+          const bLive = b.state === 'in' ? 0 : (b.stats && Object.values(b.stats).some(v => Number(v) > 0) ? 1 : 2);
+          if (aLive !== bLive) return aLive - bLive;
+          return an.localeCompare(bn);
+        });
+        headerNote = `${matches.length} match${matches.length === 1 ? '' : 'es'}`;
+      }
+
+      if (cntEl) cntEl.textContent = headerNote;
+      if (!matches.length) {
+        out.innerHTML = `<p style="color:var(--muted);padding:10px 2px">No NFL or NBA players matching "<strong>${escInj(q)}</strong>".</p>`;
+        return;
+      }
+
+      out.innerHTML = matches.slice(0, 40).map(p => {
+        const safeLg = String(p.league || 'NFL').replace(/'/g, "\\'");
+        const safeId = String(p.id || '').replace(/'/g, "\\'");
+        const safeNm = String(p.name || '').replace(/'/g, "\\'");
+        const safeTm = String(p.team || '').replace(/'/g, "\\'");
+        const inj = getPlayerInjury(p.league, p.name, p.id);
+        const snip = _psStatSnippet(p);
+        const stClr = p.state === 'in' ? '#4ade80' : '#94a3b8';
+        return `<div class="ps-row" onclick="selectSearchedPlayer('${safeLg}','${safeId}','${safeNm}')">
+          ${p.logo ? `<img class="ps-logo" src="${escInj(p.logo)}" loading="lazy" decoding="async">` : '<div class="ps-logo"></div>'}
+          <div style="flex:1;min-width:0">
+            <div style="font-size:13.5px;font-weight:800;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escInj(p.name)}${injBadgeHtml(inj)}</div>
+            <div style="font-size:11.5px;font-weight:700;color:#94a3b8">${escInj(p.team || '')}${p.pos ? ` • ${escInj(p.pos)}` : ''} • ${escInj(p.league || '')}${p.status ? ` <span style="color:${stClr}">• ${p.state === 'in' ? '● ' : ''}${escInj(p.status)}</span>` : ''}</div>
+            ${snip ? `<div style="font-size:11.5px;font-weight:800;color:#38bdf8;margin-top:2px">${escInj(snip)}</div>` : ''}
+          </div>
+          <button class="pill" style="padding:4px 9px;font-size:11px;border-color:rgba(56,189,248,0.45);color:#38bdf8;flex-shrink:0" onclick="event.stopPropagation();closePlayerSearch();openQuickProp('${safeLg}','${safeNm}','${safeTm}')">+ Prop</button>
+        </div>`;
+      }).join('');
+    }
+
+    document.addEventListener('keydown', e => {
+      if ((e.key === 'k' && (e.ctrlKey || e.metaKey)) || (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test((document.activeElement && document.activeElement.tagName) || ''))) {
+        e.preventDefault();
+        openPlayerSearch();
+      } else if (e.key === 'Escape') {
+        const ps = document.getElementById('psearch-modal');
+        if (ps && ps.classList.contains('open')) closePlayerSearch();
+      }
+    });
+
     (function initModalScrollLock() {
       const syncLock = () => {
         const anyOpen = Boolean(document.querySelector('.modal-bg.open'));
