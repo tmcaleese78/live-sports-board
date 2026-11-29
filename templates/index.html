@@ -2387,7 +2387,7 @@
             <button class="pill ${curCardView === 'rooting' ? 'active' : ''}" style="font-weight:800" onclick="setCardView('rooting')">Rooting Guide</button>
             <button class="pill ${curCardView === 'history' ? 'active' : ''}" style="font-weight:800" onclick="setCardView('history')">Settled History (${historyAll.length})</button>
             <button class="pill ${curCardView === 'analytics' ? 'active' : ''}" style="font-weight:800" onclick="setCardView('analytics')">Analytics</button>
-            <button class="pill" style="font-weight:800;border-color:${activeInjuries.length ? 'rgba(248,113,113,0.55)' : 'var(--border)'};color:${activeInjuries.length ? '#fca5a5' : 'var(--text)'}" onclick="openInjuriesModal('${activeInjuries.length ? 'MY' : 'NFL'}')">🏥 Injuries${injCntBadge}</button>
+            <button class="pill" style="${activeInjuries.length ? 'border-color:rgba(248,113,113,0.55);color:#fca5a5' : ''}" onclick="openInjuriesModal('${activeInjuries.length ? 'MY' : 'NFL'}')">🏥 Injuries${injCntBadge}</button>
           </div>
           <button class="btn-primary" style="padding:8px 15px;font-size:13px" onclick="triggerQuickSlipUpload()">📷 Upload Bet Slip</button>
         </div>`;
