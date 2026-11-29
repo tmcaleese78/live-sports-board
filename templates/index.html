@@ -1095,6 +1095,8 @@
     /* ========================================================================
        1. APP STATE, NAVIGATION TABS & TOAST NOTIFICATIONS
        ======================================================================== */
+    let sbClient = null;
+    let currentUser = null;
     let liveData = { games: { NFL: [], NBA: [], CFB: [] }, players: { NFL: [], NBA: [] }, injuries: { NFL: [], NBA: [] } };
     let livePlayerIndex = { NFL: new Map(), NBA: new Map(), CFB: new Map() };
     let liveInjuryById = { NFL: new Map(), NBA: new Map() };
@@ -4086,9 +4088,6 @@
       /* ========================================================================
        9. SUPABASE AUTH, CLOUD SYNC & ADMIN DAILY SAMPLES
        ======================================================================== */
-    let sbClient = null;
-    let currentUser = null;
-
     window.addEventListener('DOMContentLoaded', () => {
       if (window.supabase) {
         sbClient = window.supabase.createClient(
