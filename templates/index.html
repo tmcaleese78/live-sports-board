@@ -2383,10 +2383,10 @@
         const injCntBadge = activeInjuries.length ? ` <span class="inj-pill inj-out" style="margin-left:3px">${activeInjuries.length}</span>` : '';
         const viewSwitchHtml = isDemo ? '' : `<div class="row-flex" style="margin-bottom:12px;align-items:center;justify-content:space-between">
           <div style="display:flex;gap:6px;flex-wrap:wrap">
-            <button class="pill ${curCardView === 'active' ? 'active' : ''}" style="font-weight:800" onclick="setCardView('active')">Active Cards (${activeAll.length})</button>
-            <button class="pill ${curCardView === 'rooting' ? 'active' : ''}" style="font-weight:800" onclick="setCardView('rooting')">Rooting Guide</button>
-            <button class="pill ${curCardView === 'history' ? 'active' : ''}" style="font-weight:800" onclick="setCardView('history')">Settled History (${historyAll.length})</button>
-            <button class="pill ${curCardView === 'analytics' ? 'active' : ''}" style="font-weight:800" onclick="setCardView('analytics')">Analytics</button>
+            <button class="pill ${curCardView === 'active' ? 'active' : ''}" onclick="setCardView('active')">Active Cards (${activeAll.length})</button>
+            <button class="pill ${curCardView === 'rooting' ? 'active' : ''}" onclick="setCardView('rooting')">Rooting Guide</button>
+            <button class="pill ${curCardView === 'history' ? 'active' : ''}" onclick="setCardView('history')">Settled History (${historyAll.length})</button>
+            <button class="pill ${curCardView === 'analytics' ? 'active' : ''}" onclick="setCardView('analytics')">Analytics</button>
             <button class="pill" style="${activeInjuries.length ? 'border-color:rgba(248,113,113,0.55);color:#fca5a5' : ''}" onclick="openInjuriesModal('${activeInjuries.length ? 'MY' : 'NFL'}')"><svg width="12" height="12" viewBox="0 0 12 12" style="vertical-align:-1px;margin-right:5px;flex-shrink:0" aria-hidden="true"><path d="M4.5 1h3v3.5H11v3H7.5V11h-3V7.5H1v-3h3.5V1z" fill="#ef4444"/></svg>Injuries${injCntBadge}</button>
           </div>
           <button class="btn-primary" style="padding:8px 15px;font-size:13px" onclick="triggerQuickSlipUpload()">📷 Upload Bet Slip</button>
