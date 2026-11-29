@@ -870,7 +870,7 @@
       <div class="row-flex">
         <button class="pill active" data-plg="NFL" onclick="setPlg('NFL')">NFL Players</button>
         <button class="pill" data-plg="NBA" onclick="setPlg('NBA')">NBA Players</button>
-        <button class="pill" onclick="openInjuriesModal(curPlg === 'NBA' ? 'NBA' : 'NFL')">🏥 Injuries</button>
+        <button class="pill" onclick="openInjuriesModal(curPlg === 'NBA' ? 'NBA' : 'NFL')"><svg width="12" height="12" viewBox="0 0 12 12" style="vertical-align:-1px;margin-right:5px;flex-shrink:0" aria-hidden="true"><path d="M4.5 1h3v3.5H11v3H7.5V11h-3V7.5H1v-3h3.5V1z" fill="#ef4444"/></svg>Injuries</button>
         <select id="p-team-filter" onchange="renderPlayers()"><option value="ALL">All Teams</option></select>
         <input class="search-box" id="p-search" placeholder="Search player name..." oninput="debouncedRenderPlayers()">
       </div>
@@ -1144,7 +1144,7 @@
   <div class="modal-bg" id="injuries-modal" onclick="if(event.target===this)closeInjuriesModal()">
     <div class="modal-box" style="max-width:680px">
       <div class="modal-hdr">
-        <strong style="font-size:18px;color:#f8fafc">🏥 Live Injury Report</strong>
+        <strong style="font-size:18px;color:#f8fafc"><svg width="12" height="12" viewBox="0 0 12 12" style="vertical-align:-1px;margin-right:5px;flex-shrink:0" aria-hidden="true"><path d="M4.5 1h3v3.5H11v3H7.5V11h-3V7.5H1v-3h3.5V1z" fill="#ef4444"/></svg>Live Injury Report</strong>
         <div style="display:flex;gap:6px;align-items:center">
           <button class="pill" style="padding:5px 10px;font-size:11.5px;border-color:rgba(56,189,248,0.45);color:#38bdf8" onclick="refreshInjuriesModal()">↻ Refresh</button>
           <button class="pill" onclick="closeInjuriesModal()">✕ Close</button>
@@ -2366,7 +2366,7 @@
             <div class="lp-feat-d">Tap any player to inspect their Last 5 &amp; Last 10 hit rate, averages, and color-coded game bars against any custom Over/Under line before betting.</div>
           </div>
           <div class="lp-feat">
-            <div class="lp-feat-t">🏥 Live Injury Watch &amp; Outlook</div>
+            <div class="lp-feat-t"><svg width="12" height="12" viewBox="0 0 12 12" style="vertical-align:-1px;margin-right:5px;flex-shrink:0" aria-hidden="true"><path d="M4.5 1h3v3.5H11v3H7.5V11h-3V7.5H1v-3h3.5V1z" fill="#ef4444"/></svg>Live Injury Watch &amp; Outlook</div>
             <div class="lp-feat-d">Automatic OUT/Q/D badges right on your active slips and builder, plus full injury updates and outlook notes so a late scratch never surprises you.</div>
           </div>
           <div class="lp-feat">
@@ -2387,7 +2387,7 @@
             <button class="pill ${curCardView === 'rooting' ? 'active' : ''}" style="font-weight:800" onclick="setCardView('rooting')">Rooting Guide</button>
             <button class="pill ${curCardView === 'history' ? 'active' : ''}" style="font-weight:800" onclick="setCardView('history')">Settled History (${historyAll.length})</button>
             <button class="pill ${curCardView === 'analytics' ? 'active' : ''}" style="font-weight:800" onclick="setCardView('analytics')">Analytics</button>
-            <button class="pill" style="${activeInjuries.length ? 'border-color:rgba(248,113,113,0.55);color:#fca5a5' : ''}" onclick="openInjuriesModal('${activeInjuries.length ? 'MY' : 'NFL'}')">🏥 Injuries${injCntBadge}</button>
+            <button class="pill" style="${activeInjuries.length ? 'border-color:rgba(248,113,113,0.55);color:#fca5a5' : ''}" onclick="openInjuriesModal('${activeInjuries.length ? 'MY' : 'NFL'}')"><svg width="12" height="12" viewBox="0 0 12 12" style="vertical-align:-1px;margin-right:5px;flex-shrink:0" aria-hidden="true"><path d="M4.5 1h3v3.5H11v3H7.5V11h-3V7.5H1v-3h3.5V1z" fill="#ef4444"/></svg>Injuries${injCntBadge}</button>
           </div>
           <button class="btn-primary" style="padding:8px 15px;font-size:13px" onclick="triggerQuickSlipUpload()">📷 Upload Bet Slip</button>
         </div>`;
@@ -4941,7 +4941,7 @@
           const retTxt = liveInj.return_date ? ` • Est. Return ${escInj(liveInj.return_date)}` : '';
           html += `<div class="inj-card-box">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px">
-              <div style="font-size:13.5px;font-weight:900;color:#fecaca">🏥 Injury Update ${injBadgeHtml(liveInj)} <span style="color:#f8fafc">${escInj(liveInj.status || '')}${liveInj.type ? ` • ${escInj(liveInj.type)}` : ''}</span></div>
+              <div style="font-size:13.5px;font-weight:900;color:#fecaca"><svg width="12" height="12" viewBox="0 0 12 12" style="vertical-align:-1px;margin-right:5px;flex-shrink:0" aria-hidden="true"><path d="M4.5 1h3v3.5H11v3H7.5V11h-3V7.5H1v-3h3.5V1z" fill="#ef4444"/></svg>Injury Update ${injBadgeHtml(liveInj)} <span style="color:#f8fafc">${escInj(liveInj.status || '')}${liveInj.type ? ` • ${escInj(liveInj.type)}` : ''}</span></div>
               ${(tsTxt || retTxt) ? `<span style="font-size:11px;font-weight:700;color:#94a3b8">${escInj(tsTxt)}${retTxt}</span>` : ''}
             </div>
             ${liveInj.comment ? `<div style="font-size:13px;line-height:1.5;color:#f1f5f9">${escInj(liveInj.comment)}</div>` : ''}
