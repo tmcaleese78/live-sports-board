@@ -323,6 +323,7 @@
       font-family: inherit; outline: none; transition: border-color .15s;
     }
     .search-box:focus, select:focus, input:focus { border-color: var(--accent); }
+    select option { background: #0f172a; color: #f8fafc; }
     .tbl-wrap {
       overflow-x: auto; max-height: 72vh; background: var(--surface);
       border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow);
@@ -660,6 +661,33 @@
       background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
       padding: 14px 16px; margin-bottom: 14px; box-shadow: var(--shadow);
     }
+    .an-hdr-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      margin: 20px 0 10px; flex-wrap: nowrap;
+    }
+    .an-hdr-row h2 { margin: 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .an-sport-sel {
+      padding: 5px 12px !important; font-size: 12px !important; font-weight: 700 !important;
+      border-radius: 999px !important; border: 1px solid rgba(56, 189, 248, 0.45) !important;
+      background: rgba(15, 23, 42, 0.92) !important; color: #e2e8f0 !important;
+      flex-shrink: 0; width: auto !important; max-width: 160px; cursor: pointer;
+    }
+    .an-card-hdr {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      margin-bottom: 11px; flex-wrap: wrap;
+    }
+    .an-card-hdr h3 { margin: 0; }
+    .an-card-sub { font-size: 11.5px; font-weight: 700; color: #94a3b8; }
+    .an-scroll-list { max-height: 360px; overflow-y: auto; padding-right: 4px; }
+    .an-entity { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+    .an-logo { width: 18px; height: 18px; object-fit: contain; flex-shrink: 0; }
+    .an-sport-tag {
+      font-size: 9.5px; font-weight: 700; color: #94a3b8;
+      background: rgba(148, 163, 184, 0.14); border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 5px; padding: 1px 5px; letter-spacing: 0.03em; flex-shrink: 0;
+    }
+    .an-player-link { cursor: pointer; transition: color 0.14s ease; }
+    .an-player-link:hover { color: #38bdf8; }
     .lp-hero {
       background: radial-gradient(ellipse 90% 80% at 15% 0%, rgba(29, 140, 248, 0.22), transparent 65%),
         linear-gradient(135deg, rgba(15, 23, 42, 0.96) 0%, rgba(7, 13, 26, 0.99) 100%);
@@ -1332,6 +1360,11 @@
     }
 
     let curCfbConf = 'TOP25';
+    let curAnSport = 'ALL';
+    function setAnSport(val) {
+      curAnSport = val || 'ALL';
+      renderCards();
+    }
     function setLg(lg) {
       curLg = lg;
       document.querySelectorAll('[data-lg]').forEach(b => b.classList.toggle('active', b.dataset.lg === lg));
@@ -2601,7 +2634,8 @@
             secTitle = `<h2>Performance Analytics</h2>`;
             gridWrap = `<div class="an-card"><p style="color:var(--muted);margin:0">Once your first bet cards settle, your ROI by sportsbook, hit rate by stat type, Over/Under splits, and cumulative P&L curve will appear here automatically.</p></div>`;
           } else {
-            const byBook = new Map(), byStat = new Map();
+            const byBook = new Map(), byStat = new Map(), byPlayer = new Map(), byTeam = new Map();
+            const seenAnSports = new Set(['NFL', 'NBA', 'CFB']);
             let ouOverH = 0, ouOverT = 0, ouUnderH = 0, ouUnderT = 0;
             const bySize = { '1-2 Legs': { w: 0, l: 0, risk: 0, paid: 0 }, '3-4 Legs': { w: 0, l: 0, risk: 0, paid: 0 }, '5+ Legs': { w: 0, l: 0, risk: 0, paid: 0 } };
             const chrono = [...historyAll].sort((a, b) => (Date.parse(a.settledAt || a.createdAt || '') || 0) - (Date.parse(b.settledAt || b.createdAt || '') || 0));
@@ -2629,6 +2663,8 @@
               (c.legs || []).forEach((lg, li) => {
                 const ev = evals[li];
                 if (!ev || (!ev.hit && !ev.miss)) return;
+                const lgSport = String(ev.sport || lg.sport || 'NFL').toUpperCase();
+                if (lgSport) seenAnSports.add(lgSport);
                 const stKey = lg.type === 'ml' ? 'Moneyline' : (lg.type === 'spread' ? 'Spread' : (lg.type === 'total' ? 'Game Total' : (lg.stat || 'Prop')));
                 if (!byStat.has(stKey)) byStat.set(stKey, { hit: 0, tot: 0 });
                 const sObj = byStat.get(stKey);
@@ -2637,6 +2673,49 @@
                 if (lg.type === 'prop' || lg.type === 'total') {
                   if (lg.ou === 'Under') { ouUnderT++; if (ev.hit) ouUnderH++; }
                   else { ouOverT++; if (ev.hit) ouOverH++; }
+                }
+
+                // Track individual player success (player prop legs)
+                if (lg.type === 'prop' || (!lg.type && lg.player) || ev.clickType === 'player') {
+                  const pName = String(lg.player || ev.name || '').trim();
+                  if (pName && pName !== 'Unknown Pick') {
+                    const pk = `${lgSport}:${pName.toLowerCase()}`;
+                    if (!byPlayer.has(pk)) {
+                      let pLogo = ev.logo || '';
+                      if (!pLogo && livePlayerIndex[lgSport]) {
+                        const lp = livePlayerIndex[lgSport].get(pName.toLowerCase());
+                        if (lp && lp.logo) pLogo = lp.logo;
+                      }
+                      byPlayer.set(pk, { name: pName, sport: lgSport, logo: pLogo, hit: 0, miss: 0, tot: 0 });
+                    }
+                    const pObj = byPlayer.get(pk);
+                    if (!pObj.logo && ev.logo) pObj.logo = ev.logo;
+                    pObj.tot++;
+                    if (ev.hit) pObj.hit++; else if (ev.miss) pObj.miss++;
+                  }
+                }
+
+                // Track team success (moneyline & spread legs)
+                if (lg.type === 'ml' || lg.type === 'spread') {
+                  const rawTeam = String(lg.team || ev.name || '').trim();
+                  if (rawTeam) {
+                    let tName = rawTeam, tLogo = ev.logo || '';
+                    const spGames = (liveData.games && liveData.games[lgSport]) || [];
+                    const matchedG = spGames.find(x => x.away === rawTeam || x.home === rawTeam || x.away_full === rawTeam || x.home_full === rawTeam);
+                    if (matchedG) {
+                      const isA = matchedG.away === rawTeam || matchedG.away_full === rawTeam;
+                      tName = (isA ? matchedG.away_full : matchedG.home_full) || rawTeam;
+                      if (!tLogo) tLogo = (isA ? matchedG.lg0 : matchedG.lg1) || '';
+                    }
+                    const tk = `${lgSport}:${tName.toLowerCase()}`;
+                    if (!byTeam.has(tk)) {
+                      byTeam.set(tk, { name: tName, sport: lgSport, logo: tLogo, hit: 0, miss: 0, tot: 0 });
+                    }
+                    const tObj = byTeam.get(tk);
+                    if (!tObj.logo && tLogo) tObj.logo = tLogo;
+                    tObj.tot++;
+                    if (ev.hit) tObj.hit++; else if (ev.miss) tObj.miss++;
+                  }
                 }
               });
             });
@@ -2712,12 +2791,78 @@
                 <div class="an-bar-track"><div class="an-bar-fill" style="width:${underPct}%;background:#a855f7"></div></div>
               </div>${sizeRows}`;
 
+            const anSportsOrder = ['ALL', ...seenAnSports];
+            if (!anSportsOrder.includes(curAnSport)) curAnSport = 'ALL';
+            const sportFilterSel = `<select class="an-sport-sel" aria-label="Filter Player & Team Success by Sport" onchange="setAnSport(this.value)">${anSportsOrder.map(sp => `<option value="${sp}" ${sp === curAnSport ? 'selected' : ''}>${sp === 'ALL' ? 'All Sports' : sp}</option>`).join('')}</select>`;
+            const sportLbl = curAnSport === 'ALL' ? '' : `${curAnSport} `;
+
+            const sortSuccess = (a, b) => (b.tot - a.tot) || ((b.hit / Math.max(1, b.tot)) - (a.hit / Math.max(1, a.tot))) || a.name.localeCompare(b.name);
+            const playerList = [...byPlayer.values()].filter(d => curAnSport === 'ALL' || d.sport === curAnSport).sort(sortSuccess);
+            const teamList = [...byTeam.values()].filter(d => curAnSport === 'ALL' || d.sport === curAnSport).sort(sortSuccess);
+
+            const pTotLegs = playerList.reduce((s, d) => s + d.tot, 0);
+            const pTotHits = playerList.reduce((s, d) => s + d.hit, 0);
+            const pOverallPct = pTotLegs > 0 ? Math.round((pTotHits / pTotLegs) * 100) : 0;
+
+            const tTotLegs = teamList.reduce((s, d) => s + d.tot, 0);
+            const tTotHits = teamList.reduce((s, d) => s + d.hit, 0);
+            const tOverallPct = tTotLegs > 0 ? Math.round((tTotHits / tTotLegs) * 100) : 0;
+
+            const renderEntityRows = (list, isPlayer) => list.map(d => {
+              const hr = d.tot > 0 ? Math.round((d.hit / d.tot) * 100) : 0;
+              const clr = hr >= 55 ? '#4ade80' : (hr >= 45 ? '#facc15' : '#f87171');
+              const barClr = hr >= 55 ? '#22c55e' : (hr >= 45 ? '#eab308' : '#ef4444');
+              const logoHtml = d.logo ? `<img class="an-logo" src="${d.logo}" loading="lazy" decoding="async">` : '';
+              const spTag = curAnSport === 'ALL' ? `<span class="an-sport-tag">${escInj(d.sport)}</span>` : '';
+              const safeJsName = escInj(String(d.name).replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+              const safeJsSport = escInj(String(d.sport).replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+              const nameEl = isPlayer
+                ? `<span class="an-player-link" onclick="openCardLegModal('${safeJsSport}','player','${safeJsName}')" title="Open player profile">${escInj(d.name)}</span>`
+                : `<span>${escInj(d.name)}</span>`;
+              return `<div class="an-row">
+                <div class="an-row-top">
+                  <span class="an-entity">${logoHtml}${nameEl}${spTag}<span style="color:#94a3b8;font-weight:600">(${d.hit}W-${d.miss}L)</span></span>
+                  <span style="color:${clr};flex-shrink:0">${hr}%</span>
+                </div>
+                <div class="an-bar-track"><div class="an-bar-fill" style="width:${hr}%;background:${barClr}"></div></div>
+              </div>`;
+            }).join('');
+
+            const playerRowsHtml = playerList.length
+              ? `<div class="an-scroll-list">${renderEntityRows(playerList, true)}</div>`
+              : `<p style="color:var(--muted);margin:0;font-size:13px">No settled ${sportLbl}player prop legs recorded yet.</p>`;
+
+            const teamRowsHtml = teamList.length
+              ? `<div class="an-scroll-list">${renderEntityRows(teamList, false)}</div>`
+              : `<p style="color:var(--muted);margin:0;font-size:13px">No settled ${sportLbl}team bets (Moneyline / Spread) recorded yet.</p>`;
+
+            const playerTeamSection = `<div class="an-hdr-row">
+                <h2>Player & Team Success</h2>
+                ${sportFilterSel}
+              </div>
+              <div class="an-grid" style="margin-top:0">
+                <div class="an-card">
+                  <div class="an-card-hdr">
+                    <h3>Individual Player Success</h3>
+                    ${pTotLegs ? `<span class="an-card-sub">${playerList.length} player${playerList.length === 1 ? '' : 's'} • ${pTotHits}/${pTotLegs} (${pOverallPct}%)</span>` : ''}
+                  </div>
+                  ${playerRowsHtml}
+                </div>
+                <div class="an-card">
+                  <div class="an-card-hdr">
+                    <h3>Team Success</h3>
+                    ${tTotLegs ? `<span class="an-card-sub">${teamList.length} team${teamList.length === 1 ? '' : 's'} • ${tTotHits}/${tTotLegs} (${tOverallPct}%)</span>` : ''}
+                  </div>
+                  ${teamRowsHtml}
+                </div>
+              </div>`;
+
             secTitle = `<h2>Performance Analytics</h2>`;
             gridWrap = chartHtml + `<div class="an-grid">
               <div class="an-card"><h3>ROI by Platform</h3>${bookRows}</div>
               <div class="an-card"><h3>Leg Hit Rate by Stat Type</h3>${statRows}</div>
               <div class="an-card"><h3>Over / Under & Slip Size</h3>${splitHtml}</div>
-            </div>`;
+            </div>` + playerTeamSection;
           }
         } else {
           const sortedActive = [...activeList].sort((a, b) => {
