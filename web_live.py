@@ -32,36 +32,211 @@ _ANALYTICS_LOCK = threading.Lock()
 _ANALYTICS = {
     "started_at": datetime.now(timezone.utc).isoformat(),
     "days": {},
+    "hours": {},
+    "locations": {},
     "referrers": {},
     "devices": {"mobile": 0, "desktop": 0},
     "scans_total": 0,
     "scans_vision_ok": 0,
     "scans_by_book": {},
+    "recent_visits": [],
     "recent_feedback": []
 }
+_IP_GEO_CACHE = {}
+_IP_GEO_LOCK = threading.Lock()
+_SB_ANALYTICS_STATE = {"checked": False, "enabled": False, "last_flush": 0.0}
 
 
 def _today_utc():
     return datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
 
+def _hour_utc(dt=None):
+    d = dt or datetime.now(timezone.utc)
+    return d.strftime("%Y-%m-%dT%H:00:00Z")
+
+
+def _is_public_ip(ip):
+    s = str(ip or "").strip()
+    if not s or s in ("::1", "localhost") or s.startswith(("127.", "10.", "192.168.", "169.254.", "fc", "fd", "fe80:")):
+        return False
+    if s.startswith("172."):
+        parts = s.split(".")
+        if len(parts) == 4 and parts[1].isdigit() and 16 <= int(parts[1]) <= 31:
+            return False
+    return True
+
+
+def _serialize_analytics_unlocked():
+    return {
+        "started_at": _ANALYTICS["started_at"],
+        "days": {k: {"views": v["views"], "visitors": list(v["visitors"])[:500]} for k, v in _ANALYTICS["days"].items()},
+        "hours": {k: {"views": v["views"], "visitors": list(v["visitors"])[:500]} for k, v in _ANALYTICS["hours"].items()},
+        "locations": dict(_ANALYTICS["locations"]),
+        "referrers": dict(_ANALYTICS["referrers"]),
+        "devices": dict(_ANALYTICS["devices"]),
+        "scans_total": _ANALYTICS["scans_total"],
+        "scans_vision_ok": _ANALYTICS["scans_vision_ok"],
+        "scans_by_book": dict(_ANALYTICS["scans_by_book"]),
+        "recent_visits": list(_ANALYTICS["recent_visits"][:100]),
+        "recent_feedback": list(_ANALYTICS["recent_feedback"][:25]),
+    }
+
+
+def _load_persisted_analytics():
+    svc_key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+    if not svc_key:
+        return
+    try:
+        hdrs = {"Authorization": f"Bearer {svc_key}", "apikey": svc_key}
+        r = requests.get(f"{SUPABASE_URL}/rest/v1/site_analytics?id=eq.main&select=data", headers=hdrs, timeout=6)
+        if r.status_code == 404 or (r.status_code == 400 and "site_analytics" in r.text):
+            _SB_ANALYTICS_STATE["checked"] = True
+            _SB_ANALYTICS_STATE["enabled"] = False
+            return
+        if r.ok:
+            _SB_ANALYTICS_STATE["checked"] = True
+            _SB_ANALYTICS_STATE["enabled"] = True
+            rows = r.json() or []
+            if rows and isinstance(rows[0].get("data"), dict):
+                saved = rows[0]["data"]
+                with _ANALYTICS_LOCK:
+                    if saved.get("started_at"):
+                        _ANALYTICS["started_at"] = saved["started_at"]
+                    for k, v in (saved.get("days") or {}).items():
+                        d = _ANALYTICS["days"].setdefault(k, {"views": 0, "visitors": set()})
+                        d["views"] += int(v.get("views") or 0)
+                        d["visitors"].update(v.get("visitors") or [])
+                    for k, v in (saved.get("hours") or {}).items():
+                        h = _ANALYTICS["hours"].setdefault(k, {"views": 0, "visitors": set()})
+                        h["views"] += int(v.get("views") or 0)
+                        h["visitors"].update(v.get("visitors") or [])
+                    for k, v in (saved.get("locations") or {}).items():
+                        _ANALYTICS["locations"][k] = _ANALYTICS["locations"].get(k, 0) + int(v or 0)
+                    for k, v in (saved.get("referrers") or {}).items():
+                        _ANALYTICS["referrers"][k] = _ANALYTICS["referrers"].get(k, 0) + int(v or 0)
+                    for k in ("mobile", "desktop"):
+                        _ANALYTICS["devices"][k] += int((saved.get("devices") or {}).get(k) or 0)
+                    _ANALYTICS["scans_total"] += int(saved.get("scans_total") or 0)
+                    _ANALYTICS["scans_vision_ok"] += int(saved.get("scans_vision_ok") or 0)
+                    for k, v in (saved.get("scans_by_book") or {}).items():
+                        _ANALYTICS["scans_by_book"][k] = _ANALYTICS["scans_by_book"].get(k, 0) + int(v or 0)
+                    if saved.get("recent_visits"):
+                        _ANALYTICS["recent_visits"] = (list(_ANALYTICS["recent_visits"]) + list(saved["recent_visits"]))[:100]
+                    if saved.get("recent_feedback"):
+                        _ANALYTICS["recent_feedback"] = (list(_ANALYTICS["recent_feedback"]) + list(saved["recent_feedback"]))[:25]
+    except Exception:
+        pass
+
+
+def _maybe_flush_analytics(force=False):
+    svc_key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+    if not svc_key:
+        return
+    now = time.time()
+    if _SB_ANALYTICS_STATE["checked"] and not _SB_ANALYTICS_STATE["enabled"] and (now - _SB_ANALYTICS_STATE["last_flush"]) < 300:
+        return
+    if not force and (now - _SB_ANALYTICS_STATE["last_flush"]) < 30:
+        return
+    _SB_ANALYTICS_STATE["last_flush"] = now
+    def _do_flush():
+        try:
+            with _ANALYTICS_LOCK:
+                snap = _serialize_analytics_unlocked()
+            hdrs = {
+                "Authorization": f"Bearer {svc_key}",
+                "apikey": svc_key,
+                "Content-Type": "application/json",
+                "Prefer": "resolution=merge-duplicates,return=minimal"
+            }
+            r = requests.post(
+                f"{SUPABASE_URL}/rest/v1/site_analytics",
+                headers=hdrs,
+                json={"id": "main", "data": snap, "updated_at": datetime.now(timezone.utc).isoformat()},
+                timeout=6
+            )
+            _SB_ANALYTICS_STATE["checked"] = True
+            _SB_ANALYTICS_STATE["enabled"] = bool(r.ok)
+        except Exception:
+            pass
+    threading.Thread(target=_do_flush, daemon=True).start()
+
+
+def _resolve_ip_location(ip):
+    if not _is_public_ip(ip):
+        return ""
+    now = time.time()
+    with _IP_GEO_LOCK:
+        cached = _IP_GEO_CACHE.get(ip)
+        if cached and (now - cached["ts"]) < 86400:
+            return cached["loc"]
+    loc = ""
+    try:
+        r = _ESPN_SESSION.get(f"http://ip-api.com/json/{ip}?fields=status,countryCode,region,city", timeout=3).json()
+        if r.get("status") == "success":
+            parts = [str(r.get("city") or "").strip(), str(r.get("region") or "").strip(), str(r.get("countryCode") or "").strip()]
+            loc = ", ".join([p for p in parts if p])
+    except Exception:
+        pass
+    if not loc:
+        try:
+            r = _ESPN_SESSION.get(f"https://ipwho.is/{ip}", timeout=3).json()
+            if r.get("success"):
+                parts = [str(r.get("city") or "").strip(), str(r.get("region_code") or r.get("region") or "").strip(), str(r.get("country_code") or "").strip()]
+                loc = ", ".join([p for p in parts if p])
+        except Exception:
+            pass
+    with _IP_GEO_LOCK:
+        if len(_IP_GEO_CACHE) > 1000:
+            _IP_GEO_CACHE.clear()
+        _IP_GEO_CACHE[ip] = {"ts": now, "loc": loc}
+    return loc
+
+
 def _record_page_visit():
     ua = str(request.headers.get("User-Agent") or "")
     if re.search(r"bot|crawler|spider|uptimerobot|pingdom|curl|python-requests|health", ua, re.I):
         return
-    day = _today_utc()
+    now_dt = datetime.now(timezone.utc)
+    day = now_dt.strftime("%Y-%m-%d")
+    hr = _hour_utc(now_dt)
     ip = (request.headers.get("X-Forwarded-For") or request.remote_addr or "").split(",")[0].strip()
     vid = hashlib.sha256(f"{day}|{ip}|{ua}".encode("utf-8", "ignore")).hexdigest()[:12]
     is_mobile = bool(re.search(r"mobile|iphone|ipad|android", ua, re.I))
+
+    ref_param = re.sub(r"[^a-zA-Z0-9._-]", "", str(request.args.get("ref") or request.args.get("utm_source") or "").strip())[:40]
     ref_raw = str(request.headers.get("Referer") or "").strip()
-    ref_host = "Direct"
-    if ref_raw:
+    ref_host = f"ref:{ref_param}" if ref_param else "Direct"
+    if not ref_param and ref_raw:
         try:
             h = (urlparse(ref_raw).hostname or "").lower().lstrip("www.")
             if h and "omnistatpro" not in h:
                 ref_host = h
         except Exception:
             pass
+
+    # Check proxy geo headers first (instant); otherwise resolve coarse location in background
+    hdr_city = str(request.headers.get("CF-IPCity") or request.headers.get("X-Vercel-IP-City") or "").strip()
+    hdr_reg = str(request.headers.get("CF-Region") or request.headers.get("X-Vercel-IP-Country-Region") or "").strip()
+    hdr_cc = str(request.headers.get("CF-IPCountry") or request.headers.get("X-Vercel-IP-Country") or "").strip()
+    init_loc = ", ".join([p for p in (hdr_city, hdr_reg, hdr_cc) if p and p.upper() != "XX"])
+    need_geo_lookup = False
+    if not init_loc and _is_public_ip(ip):
+        with _IP_GEO_LOCK:
+            cached = _IP_GEO_CACHE.get(ip)
+            if cached and (time.time() - cached["ts"]) < 86400:
+                init_loc = cached["loc"]
+            else:
+                need_geo_lookup = True
+
+    visit_rec = {
+        "ts": now_dt.isoformat(),
+        "location": init_loc or "Unknown",
+        "source": ref_host,
+        "device": "Mobile" if is_mobile else "Desktop",
+        "path": "/?sweat=..." if request.args.get("sweat") else (f"/?ref={ref_param}" if ref_param else "/")
+    }
+
     with _ANALYTICS_LOCK:
         d = _ANALYTICS["days"].setdefault(day, {"views": 0, "visitors": set()})
         d["views"] += 1
@@ -69,8 +244,32 @@ def _record_page_visit():
         if len(_ANALYTICS["days"]) > 35:
             for old_k in sorted(_ANALYTICS["days"].keys())[:-35]:
                 _ANALYTICS["days"].pop(old_k, None)
+
+        h_blk = _ANALYTICS["hours"].setdefault(hr, {"views": 0, "visitors": set()})
+        h_blk["views"] += 1
+        h_blk["visitors"].add(vid)
+        if len(_ANALYTICS["hours"]) > 72:
+            for old_h in sorted(_ANALYTICS["hours"].keys())[:-72]:
+                _ANALYTICS["hours"].pop(old_h, None)
+
         _ANALYTICS["devices"]["mobile" if is_mobile else "desktop"] += 1
         _ANALYTICS["referrers"][ref_host] = _ANALYTICS["referrers"].get(ref_host, 0) + 1
+        if init_loc:
+            _ANALYTICS["locations"][init_loc] = _ANALYTICS["locations"].get(init_loc, 0) + 1
+        _ANALYTICS["recent_visits"].insert(0, visit_rec)
+        _ANALYTICS["recent_visits"] = _ANALYTICS["recent_visits"][:100]
+
+    if need_geo_lookup:
+        def _bg_geo():
+            loc = _resolve_ip_location(ip)
+            if loc:
+                with _ANALYTICS_LOCK:
+                    visit_rec["location"] = loc
+                    _ANALYTICS["locations"][loc] = _ANALYTICS["locations"].get(loc, 0) + 1
+                _maybe_flush_analytics()
+        threading.Thread(target=_bg_geo, daemon=True).start()
+    else:
+        _maybe_flush_analytics()
 
 
 def _record_slip_scan(book, vision_ok):
@@ -80,6 +279,9 @@ def _record_slip_scan(book, vision_ok):
         if vision_ok:
             _ANALYTICS["scans_vision_ok"] += 1
         _ANALYTICS["scans_by_book"][bk] = _ANALYTICS["scans_by_book"].get(bk, 0) + 1
+    _maybe_flush_analytics()
+
+threading.Thread(target=_load_persisted_analytics, daemon=True).start()
 
 def _to_num(val):
     first_part = next(iter(str(val).split("/")), "")
@@ -1110,6 +1312,7 @@ def api_feedback():
             "message": message[:500]
         })
         _ANALYTICS["recent_feedback"] = _ANALYTICS["recent_feedback"][:25]
+    _maybe_flush_analytics(force=True)
 
     # 1. Resend HTTP API (if RESEND_API_KEY is configured in Railway)
     resend_key = os.environ.get("RESEND_API_KEY", "").strip()
@@ -1187,22 +1390,41 @@ def api_admin_overview():
     if not (caller_email.endswith("@omnistatpro.com") or caller_email in allowed_extra):
         return jsonify({"ok": False, "error": "Forbidden"}), 403
 
-    # Build traffic & scan snapshot
-    today = _today_utc()
+    # Build traffic & scan snapshot (including continuous 48h hourly & 30d daily series for line charts)
+    now_dt = datetime.now(timezone.utc)
+    today = now_dt.strftime("%Y-%m-%d")
     with _ANALYTICS_LOCK:
         days_list = [
             {"date": k, "views": v["views"], "visitors": len(v["visitors"])}
             for k, v in sorted(_ANALYTICS["days"].items(), reverse=True)
         ]
+        hourly_48 = []
+        for offset in range(47, -1, -1):
+            h_dt = datetime.fromtimestamp(now_dt.timestamp() - offset * 3600, tz=timezone.utc)
+            hk = _hour_utc(h_dt)
+            hb = _ANALYTICS["hours"].get(hk)
+            hourly_48.append({"ts": hk, "views": hb["views"] if hb else 0, "visitors": len(hb["visitors"]) if hb else 0})
+        daily_30 = []
+        for offset in range(29, -1, -1):
+            d_dt = datetime.fromtimestamp(now_dt.timestamp() - offset * 86400, tz=timezone.utc)
+            dk = d_dt.strftime("%Y-%m-%d")
+            db = _ANALYTICS["days"].get(dk)
+            daily_30.append({"date": dk, "views": db["views"] if db else 0, "visitors": len(db["visitors"]) if db else 0})
+
         today_stats = _ANALYTICS["days"].get(today, {"views": 0, "visitors": set()})
         traffic = {
             "started_at": _ANALYTICS["started_at"],
+            "persisted": bool(_SB_ANALYTICS_STATE["enabled"]),
             "today_views": today_stats["views"],
             "today_visitors": len(today_stats["visitors"]),
             "total_views": sum(d["views"] for d in days_list),
-            "days": days_list[:14],
+            "days": days_list[:30],
+            "hourly_48": hourly_48,
+            "daily_30": daily_30,
+            "locations": sorted(_ANALYTICS["locations"].items(), key=lambda x: x[1], reverse=True)[:15],
+            "recent_visits": list(_ANALYTICS["recent_visits"][:60]),
             "devices": dict(_ANALYTICS["devices"]),
-            "referrers": sorted(_ANALYTICS["referrers"].items(), key=lambda x: x[1], reverse=True)[:8],
+            "referrers": sorted(_ANALYTICS["referrers"].items(), key=lambda x: x[1], reverse=True)[:10],
             "scans_total": _ANALYTICS["scans_total"],
             "scans_vision_ok": _ANALYTICS["scans_vision_ok"],
             "scans_by_book": sorted(_ANALYTICS["scans_by_book"].items(), key=lambda x: x[1], reverse=True),

@@ -4108,6 +4108,112 @@
     }
     function closeFeedbackModal() { document.getElementById('feedback-modal').classList.remove('open'); }
 
+    let _adminData = null;
+    let _adminChartRange = '24h';
+
+    function setAdminChartRange(rng) {
+      _adminChartRange = rng || '24h';
+      document.querySelectorAll('[data-admrange]').forEach(b => b.classList.toggle('active', b.dataset.admrange === _adminChartRange));
+      renderAdminTrafficChart();
+    }
+
+    function renderAdminTrafficChart() {
+      const box = document.getElementById('admin-chart-wrap');
+      const peakEl = document.getElementById('admin-chart-peak');
+      if (!box || !_adminData) return;
+      const tr = _adminData.traffic || {};
+      const isHourly = (_adminChartRange === '24h' || _adminChartRange === '48h');
+      let raw = isHourly
+        ? (tr.hourly_48 || []).slice(_adminChartRange === '24h' ? -24 : -48)
+        : (tr.daily_30 || []).slice(_adminChartRange === '14d' ? -14 : -30);
+
+      const pts = raw.map(item => {
+        if (isHourly) {
+          const d = new Date(item.ts);
+          const valid = !isNaN(d.getTime());
+          const shortLbl = valid ? d.toLocaleTimeString(undefined, { hour: 'numeric' }).replace(':00', '') : '';
+          const fullLbl = valid ? d.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric' }) : item.ts;
+          return { lbl: shortLbl, full: fullLbl, views: Number(item.views) || 0, visitors: Number(item.visitors) || 0 };
+        }
+        const parts = String(item.date || '').split('-');
+        const d = parts.length === 3 ? new Date(Date.UTC(+parts[0], +parts[1] - 1, +parts[2], 12)) : null;
+        const shortLbl = d ? d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : item.date;
+        return { lbl: shortLbl, full: shortLbl, views: Number(item.views) || 0, visitors: Number(item.visitors) || 0 };
+      });
+
+      if (!pts.length) {
+        if (peakEl) peakEl.textContent = '';
+        box.innerHTML = '<p style="color:var(--muted);margin:0;font-size:12.5px">No visits recorded in this window yet.</p>';
+        return;
+      }
+
+      let peak = pts[0];
+      let sumV = 0;
+      pts.forEach(p => { sumV += p.views; if (p.views > peak.views) peak = p; });
+      if (peakEl) {
+        peakEl.innerHTML = peak.views > 0
+          ? `<span style="padding:2px 8px;border-radius:999px;background:rgba(245,158,11,0.18);border:1px solid rgba(245,158,11,0.5);color:#fbbf24;font-size:11.5px;font-weight:800">🔥 Peak: ${peak.full} (${peak.views} views · ${peak.visitors} uniq)</span>`
+          : `<span style="font-size:11.5px;color:#94a3b8;font-weight:700">0 visits in range</span>`;
+      }
+
+      const W = 760, H = 185, padL = 34, padR = 14, padT = 16, padB = 26;
+      const plotW = W - padL - padR, plotH = H - padT - padB;
+      const maxY = Math.max(4, ...pts.map(p => p.views));
+      const xAt = i => padL + (pts.length > 1 ? (i / (pts.length - 1)) * plotW : plotW / 2);
+      const yAt = v => padT + plotH - (v / maxY) * plotH;
+
+      const viewCoords = pts.map((p, i) => `${xAt(i).toFixed(1)},${yAt(p.views).toFixed(1)}`);
+      const visCoords = pts.map((p, i) => `${xAt(i).toFixed(1)},${yAt(p.visitors).toFixed(1)}`);
+      const areaPts = `${xAt(0).toFixed(1)},${(padT + plotH).toFixed(1)} ${viewCoords.join(' ')} ${xAt(pts.length - 1).toFixed(1)},${(padT + plotH).toFixed(1)}`;
+
+      const midY = Math.round(maxY / 2);
+      const gridSvg = [0, midY, maxY].map(val => {
+        const yy = yAt(val).toFixed(1);
+        return `<line x1="${padL}" y1="${yy}" x2="${W - padR}" y2="${yy}" stroke="rgba(148,163,184,0.16)" stroke-dasharray="${val === 0 ? '' : '3 4'}"/>
+          <text x="${padL - 6}" y="${(+yy + 3).toFixed(1)}" text-anchor="end" fill="#94a3b8" font-size="10" font-weight="700">${val}</text>`;
+      }).join('');
+
+      const step = Math.max(1, Math.ceil(pts.length / 8));
+      const xLabels = pts.map((p, i) => {
+        if (i !== 0 && i !== pts.length - 1 && i % step !== 0) return '';
+        return `<text x="${xAt(i).toFixed(1)}" y="${H - 6}" text-anchor="middle" fill="#94a3b8" font-size="10" font-weight="700">${p.lbl}</text>`;
+      }).join('');
+
+      const dotsSvg = pts.map((p, i) => {
+        const cx = xAt(i).toFixed(1), cyV = yAt(p.views).toFixed(1), cyU = yAt(p.visitors).toFixed(1);
+        const isPeak = peak.views > 0 && p === peak;
+        const r = isPeak ? 5 : (p.views > 0 ? 3.2 : 2);
+        const fill = isPeak ? '#facc15' : '#38bdf8';
+        return `<g>
+          <circle cx="${cx}" cy="${cyV}" r="${r}" fill="${fill}" stroke="#060d1c" stroke-width="1.2"><title>${p.full}: ${p.views} page views, ${p.visitors} unique visitors</title></circle>
+          ${p.visitors > 0 ? `<circle cx="${cx}" cy="${cyU}" r="2.6" fill="#4ade80"><title>${p.full}: ${p.visitors} unique visitors</title></circle>` : ''}
+        </g>`;
+      }).join('');
+
+      box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;overflow:visible">
+          <defs>
+            <linearGradient id="admAreaGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.34"/>
+              <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.02"/>
+            </linearGradient>
+          </defs>
+          ${gridSvg}
+          <polygon points="${areaPts}" fill="url(#admAreaGrad)"/>
+          <polyline points="${viewCoords.join(' ')}" fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+          <polyline points="${visCoords.join(' ')}" fill="none" stroke="#4ade80" stroke-width="2" stroke-dasharray="5 3" stroke-linejoin="round" stroke-linecap="round"/>
+          ${dotsSvg}
+          ${xLabels}
+        </svg>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px;font-size:11.5px;color:#94a3b8;font-weight:700">
+          <div style="display:flex;gap:14px;align-items:center">
+            <span><span style="display:inline-block;width:12px;height:3px;background:#38bdf8;vertical-align:middle;margin-right:5px;border-radius:2px"></span>Page Views (${sumV})</span>
+            <span><span style="display:inline-block;width:12px;height:3px;background:#4ade80;vertical-align:middle;margin-right:5px;border-radius:2px"></span>Unique Visitors</span>
+            <span><span style="display:inline-block;width:8px;height:8px;background:#facc15;border-radius:50%;vertical-align:middle;margin-right:4px"></span>Peak</span>
+          </div>
+          <span>Times shown in your local timezone</span>
+        </div>`;
+    }
+
     function openAdminDashboard() {
       if (!isAdminUser()) return;
       document.getElementById('admin-modal').classList.add('open');
@@ -4117,7 +4223,7 @@
     async function loadAdminDashboard() {
       const bodyEl = document.getElementById('admin-body');
       if (!bodyEl || !sbClient) return;
-      bodyEl.innerHTML = '<p style="color:var(--muted)">Loading live traffic &amp; user signups...</p>';
+      bodyEl.innerHTML = '<p style="color:var(--muted)">Loading live traffic, locations &amp; user signups...</p>';
       try {
         const { data: sessData } = await sbClient.auth.getSession();
         const token = sessData && sessData.session && sessData.session.access_token;
@@ -4128,6 +4234,7 @@
           bodyEl.innerHTML = `<p style="color:#f87171">Admin access error: ${(d && d.error) || ('HTTP ' + res.status)}</p>`;
           return;
         }
+        _adminData = d;
         const tr = d.traffic || {}, us = d.users_summary || {}, users = d.users || [];
         const escH = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         const fmtDt = iso => {
@@ -4135,33 +4242,88 @@
           const dt = new Date(iso);
           return isNaN(dt.getTime()) ? '—' : dt.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: '2-digit' });
         };
+        const fmtTs = iso => {
+          if (!iso) return '—';
+          const dt = new Date(iso);
+          return isNaN(dt.getTime()) ? '—' : dt.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+        };
         const mobCnt = (tr.devices && tr.devices.mobile) || 0;
         const dskCnt = (tr.devices && tr.devices.desktop) || 0;
         const devTot = mobCnt + dskCnt;
         const mobPct = devTot > 0 ? Math.round((mobCnt / devTot) * 100) : 0;
 
+        const persistTag = tr.persisted
+          ? `<span style="font-size:11px;font-weight:800;color:#4ade80">● Saved in Supabase</span>`
+          : `<span style="font-size:11px;font-weight:700;color:#94a3b8">Since ${fmtTs(tr.started_at)}</span>`;
+
         const kpiHtml = `<div class="sweat-strip" style="margin-bottom:14px">
           <div class="sweat-box"><div class="sweat-lbl">Signed-Up Users</div><div class="sweat-val">${us.configured ? us.total_users : 'Setup'}</div><div style="font-size:11px;color:#4ade80;font-weight:700">${us.configured ? `+${us.new_7d} last 7d` : 'Add service key'}</div></div>
           <div class="sweat-box"><div class="sweat-lbl">Saved Cards (All)</div><div class="sweat-val">${us.configured ? us.total_cards : '—'}</div><div style="font-size:11px;color:#94a3b8;font-weight:700">${us.configured ? `${us.active_cards} active · ${us.settled_cards} settled` : ''}</div></div>
           <div class="sweat-box"><div class="sweat-lbl">Today Traffic</div><div class="sweat-val" style="color:#38bdf8">${tr.today_visitors || 0} <span style="font-size:14px;color:#94a3b8">visitors</span></div><div style="font-size:11px;color:#94a3b8;font-weight:700">${tr.today_views || 0} views · ${mobPct}% mobile</div></div>
-          <div class="sweat-box"><div class="sweat-lbl">Slip Scans</div><div class="sweat-val" style="color:#4ade80">${tr.scans_total || 0}</div><div style="font-size:11px;color:#94a3b8;font-weight:700">${tr.scans_vision_ok || 0} via Vision AI</div></div>
+          <div class="sweat-box"><div class="sweat-lbl">Total Views / Scans</div><div class="sweat-val" style="color:#4ade80">${tr.total_views || 0} <span style="font-size:14px;color:#94a3b8">/ ${tr.scans_total || 0}</span></div><div style="font-size:11px;color:#94a3b8;font-weight:700">${tr.scans_vision_ok || 0} Vision AI scans</div></div>
         </div>`;
+
+        const chartCard = `<div class="an-card" style="margin-bottom:14px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+              <h3 style="margin:0">📈 Visits Over Time</h3>
+              <span id="admin-chart-peak"></span>
+            </div>
+            <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center">
+              <button class="pill ${_adminChartRange === '24h' ? 'active' : ''}" data-admrange="24h" style="padding:4px 9px;font-size:11px" onclick="setAdminChartRange('24h')">24h Hourly</button>
+              <button class="pill ${_adminChartRange === '48h' ? 'active' : ''}" data-admrange="48h" style="padding:4px 9px;font-size:11px" onclick="setAdminChartRange('48h')">48h Hourly</button>
+              <button class="pill ${_adminChartRange === '14d' ? 'active' : ''}" data-admrange="14d" style="padding:4px 9px;font-size:11px" onclick="setAdminChartRange('14d')">14d Daily</button>
+              <button class="pill ${_adminChartRange === '30d' ? 'active' : ''}" data-admrange="30d" style="padding:4px 9px;font-size:11px" onclick="setAdminChartRange('30d')">30d Daily</button>
+            </div>
+          </div>
+          <div id="admin-chart-wrap"></div>
+        </div>`;
+
+        const locList = tr.locations || [];
+        const locTotal = locList.reduce((acc, [, c]) => acc + (Number(c) || 0), 0);
+        const locRows = locList.length
+          ? locList.map(([loc, cnt]) => {
+              const pct = locTotal > 0 ? Math.round((cnt / locTotal) * 100) : 0;
+              return `<div class="an-row"><div class="an-row-top"><span style="color:#f8fafc">${escH(loc)}</span><span style="color:#38bdf8">${cnt} (${pct}%)</span></div><div class="an-bar-track"><div class="an-bar-fill" style="width:${pct}%;background:#38bdf8"></div></div></div>`;
+            }).join('')
+          : '<p style="color:var(--muted);margin:0;font-size:12.5px">Visitor locations will populate automatically as new visits arrive.</p>';
 
         const scanRows = (tr.scans_by_book || []).length
           ? tr.scans_by_book.map(([bk, cnt]) => {
               const pct = tr.scans_total > 0 ? Math.round((cnt / tr.scans_total) * 100) : 0;
-              return `<div class="an-row"><div class="an-row-top"><span><span class="book-badge ${bookClass(bk)}">${bk}</span></span><span>${cnt} (${pct}%)</span></div><div class="an-bar-track"><div class="an-bar-fill" style="width:${pct}%;background:#38bdf8"></div></div></div>`;
+              return `<div class="an-row"><div class="an-row-top"><span><span class="book-badge ${bookClass(bk)}">${bk}</span></span><span>${cnt} (${pct}%)</span></div><div class="an-bar-track"><div class="an-bar-fill" style="width:${pct}%;background:#4ade80"></div></div></div>`;
             }).join('')
-          : '<p style="color:var(--muted);margin:0;font-size:12.5px">No slip scans recorded since last server restart.</p>';
+          : '<p style="color:var(--muted);margin:0;font-size:12.5px">No slip scans recorded yet.</p>';
 
         const refRows = (tr.referrers || []).length
           ? tr.referrers.map(([ref, cnt]) => `<div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid rgba(56,189,248,0.1);font-size:12.5px"><span style="color:#e2e8f0;font-weight:700">${escH(ref)}</span><span style="color:#38bdf8;font-weight:800">${cnt}</span></div>`).join('')
           : '<p style="color:var(--muted);margin:0;font-size:12.5px">No visits recorded yet.</p>';
 
-        const daysRows = (tr.days || []).length
-          ? `<table class="box-tbl" style="margin-bottom:0"><tr><th>Date (UTC)</th><th>Visitors</th><th>Page Views</th></tr>` +
-            tr.days.map(dy => `<tr><td>${dy.date}</td><td>${dy.visitors}</td><td>${dy.views}</td></tr>`).join('') + `</table>`
-          : '<p style="color:var(--muted);margin:0;font-size:12.5px">No daily traffic yet.</p>';
+        const recentVisits = tr.recent_visits || [];
+        const visitHistoryCard = `<div class="an-card" style="margin-top:14px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+            <h3 style="margin:0">🕒 Recent Visit History (${recentVisits.length})</h3>
+            ${persistTag}
+          </div>
+          ${recentVisits.length ? `<div style="overflow-x:auto;max-height:260px;overflow-y:auto"><table class="box-tbl" style="margin-bottom:0">
+            <tr><th>Time (Local)</th><th style="text-align:left">Location</th><th style="text-align:left">Source</th><th>Device</th><th style="text-align:left">Entry</th></tr>
+            ${recentVisits.map(v => `<tr>
+              <td style="white-space:nowrap;font-weight:700">${fmtTs(v.ts)}</td>
+              <td style="text-align:left;color:#f8fafc;font-weight:700">${escH(v.location || 'Unknown')}</td>
+              <td style="text-align:left;color:#38bdf8;font-weight:700">${escH(v.source || 'Direct')}</td>
+              <td>${v.device === 'Mobile' ? '📱 Mobile' : '💻 Desktop'}</td>
+              <td style="text-align:left;color:#94a3b8;font-size:11.5px">${escH(v.path || '/')}</td>
+            </tr>`).join('')}
+          </table></div>` : '<p style="color:var(--muted);margin:0;font-size:12.5px">No visits recorded yet.</p>'}
+        </div>`;
+
+        const persistTip = (us.configured && !tr.persisted)
+          ? `<div class="an-card" style="margin-top:14px;border-color:rgba(56,189,248,0.3)">
+              <div style="font-size:12px;font-weight:800;color:#38bdf8;margin-bottom:4px">💡 Optional: Keep Visit History Across Railway Deploys</div>
+              <div style="font-size:12px;color:#cbd5e1;line-height:1.5">Run this 1-line SQL once in <em>Supabase → SQL Editor</em> so traffic graphs, locations &amp; history survive deploys automatically:<br>
+              <code style="display:block;margin-top:6px;padding:7px 9px;background:#02050c;border-radius:7px;color:#4ade80;font-size:11.5px;overflow-x:auto">create table if not exists site_analytics (id text primary key, data jsonb, updated_at timestamptz default now());</code></div>
+            </div>`
+          : '';
 
         let usersSection = '';
         if (!us.configured) {
@@ -4196,17 +4358,18 @@
           <h3>Recent Feedback (${fbList.length})</h3>
           ${fbList.map(f => `<div style="padding:8px 10px;border-radius:9px;background:rgba(15,23,42,0.85);border:1px solid rgba(56,189,248,0.16);margin-bottom:8px">
             <div style="display:flex;justify-content:space-between;font-size:11.5px;color:#94a3b8;margin-bottom:4px">
-              <strong style="color:#38bdf8">${escH(f.topic)} • ${escH(f.email)}</strong><span>${fmtDt(f.ts)}</span>
+              <strong style="color:#38bdf8">${escH(f.topic)} • ${escH(f.email)}</strong><span>${fmtTs(f.ts)}</span>
             </div>
             <div style="font-size:12.5px;color:#e2e8f0;white-space:pre-wrap">${escH(f.message)}</div>
           </div>`).join('')}
         </div>` : '';
 
-        bodyEl.innerHTML = kpiHtml + `<div class="an-grid" style="margin-top:0">
-          <div class="an-card"><h3>Slip Scans by Platform</h3>${scanRows}</div>
+        bodyEl.innerHTML = kpiHtml + chartCard + `<div class="an-grid" style="margin-top:0">
+          <div class="an-card"><h3>📍 Top Visitor Locations</h3>${locRows}</div>
           <div class="an-card"><h3>Traffic Sources &amp; Devices</h3><div style="font-size:12px;color:#94a3b8;margin-bottom:8px">Mobile: <strong style="color:#f8fafc">${mobCnt}</strong> • Desktop: <strong style="color:#f8fafc">${dskCnt}</strong></div>${refRows}</div>
-          <div class="an-card"><h3>Daily Traffic (Since Restart)</h3>${daysRows}</div>
-        </div>` + usersSection + fbSection;
+          <div class="an-card"><h3>Slip Scans by Platform</h3>${scanRows}</div>
+        </div>` + visitHistoryCard + usersSection + fbSection + persistTip;
+        renderAdminTrafficChart();
       } catch (e) {
         bodyEl.innerHTML = `<p style="color:#f87171">Could not load admin dashboard: ${e.message}</p>`;
       }
