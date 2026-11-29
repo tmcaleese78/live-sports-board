@@ -517,6 +517,23 @@
     }
     .ps-row:hover { border-color: rgba(56, 189, 248, 0.55); background: rgba(17, 27, 51, 0.96); }
     .ps-logo { width: 30px; height: 30px; object-fit: contain; flex-shrink: 0; }
+    .bp-wrap { position: relative; flex: 1; min-width: 190px; }
+    .bp-menu {
+      display: none; position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 60;
+      max-height: 250px; overflow-y: auto; overscroll-behavior: contain;
+      background: linear-gradient(180deg, #162a56 0%, #0f1c3a 100%);
+      border: 1px solid rgba(56, 189, 248, 0.55); border-radius: 10px;
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.78); padding: 4px 0;
+    }
+    .bp-menu.open { display: block; }
+    .bp-opt {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 12px; font-size: 13.5px; font-weight: 700; color: #f8fafc;
+      cursor: pointer; transition: background 0.1s ease;
+    }
+    .bp-opt:hover, .bp-opt.active { background: #1d8cf8; color: #ffffff; }
+    .bp-opt-meta { font-size: 11px; font-weight: 700; color: #94a3b8; white-space: nowrap; }
+    .bp-opt:hover .bp-opt-meta, .bp-opt.active .bp-opt-meta { color: #e0f2fe; }
     .hist-date-hdr {
       display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
       margin: 18px 0 10px; padding: 8px 13px; border-radius: 10px;
@@ -740,9 +757,10 @@
       .builder { padding: 14px; border-radius: 14px; }
       .row-flex { gap: 8px; margin-bottom: 10px; }
       input, select, textarea, .search-box { font-size: 16px !important; }
-      #b-cost, #b-pay, #b-target, #b-spread, #b-total, #b-player, #b-stat, #b-prop-ou, #b-book, #b-type, #b-sport {
+      #b-cost, #b-pay, #b-target, #b-spread, #b-total, #b-stat, #b-prop-ou, #b-book, #b-type, #b-sport {
         flex: 1 1 130px; min-width: 0; width: auto !important;
       }
+      .bp-wrap { flex: 1 1 100%; min-width: 0; }
       .leg-chip { padding: 8px 10px; font-size: 12.5px; }
       .modal-bg { padding: 10px; }
       .modal-box { padding: 14px; max-height: 90dvh; border-radius: 14px; }
@@ -921,8 +939,10 @@
         </div>
 
         <div id="prop-inputs" class="row-flex">
-          <input id="b-player" list="player-datalist" placeholder="Type player name..." oninput="checkBuilderInjury()" onchange="checkBuilderInjury()" style="flex:1;min-width:190px">
-          <datalist id="player-datalist"></datalist>
+          <div class="bp-wrap">
+            <input id="b-player" autocomplete="off" placeholder="Type player name..." onfocus="openBuilderPlayerMenu()" oninput="onBuilderPlayerInput()" onkeydown="onBuilderPlayerKey(event)" onblur="setTimeout(closeBuilderPlayerMenu,160)" style="width:100%">
+            <div id="b-player-menu" class="bp-menu"></div>
+          </div>
           <select id="b-stat" onchange="if(this.value==='TD' && !document.getElementById('b-target').value){document.getElementById('b-target').value='0.5';document.getElementById('b-prop-ou').value='Over';}"></select>
           <select id="b-prop-ou"><option value="Over">Over</option><option value="Under">Under</option></select>
           <input id="b-target" type="number" step="0.5" placeholder="Target (e.g. 50)" style="width:150px">
@@ -2688,8 +2708,7 @@
           ];
       document.getElementById('b-stat').innerHTML = stats.map(([val, lbl]) => `<option value="${val}">${lbl}</option>`).join('');
 
-      const pList = (liveData.players && liveData.players[sport]) || [];
-      document.getElementById('player-datalist').innerHTML = pList.map(p => `<option value="${p.name}">`).join('');
+      closeBuilderPlayerMenu();
 
       const gList = (liveData.games && liveData.games[sport]) || [];
       const teams = new Set();
@@ -4939,6 +4958,101 @@
     let _curInjTab = 'NFL';
     let _injFullData = null;
     let _injExpandedKeys = new Set();
+
+    let _bpMatches = [];
+    let _bpActiveIdx = -1;
+
+    function openBuilderPlayerMenu() {
+      renderBuilderPlayerMenu();
+    }
+    function closeBuilderPlayerMenu() {
+      const m = document.getElementById('b-player-menu');
+      if (m) m.classList.remove('open');
+      _bpActiveIdx = -1;
+    }
+    function onBuilderPlayerInput() {
+      checkBuilderInjury();
+      renderBuilderPlayerMenu();
+    }
+    function pickBuilderPlayer(name) {
+      const inp = document.getElementById('b-player');
+      if (inp) inp.value = name;
+      closeBuilderPlayerMenu();
+      checkBuilderInjury();
+    }
+    function onBuilderPlayerKey(e) {
+      const m = document.getElementById('b-player-menu');
+      if (!m || !m.classList.contains('open') || !_bpMatches.length) return;
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        _bpActiveIdx = (_bpActiveIdx + 1) % _bpMatches.length;
+        highlightBuilderOpt();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        _bpActiveIdx = (_bpActiveIdx <= 0 ? _bpMatches.length - 1 : _bpActiveIdx - 1);
+        highlightBuilderOpt();
+      } else if (e.key === 'Enter' && _bpActiveIdx >= 0 && _bpMatches[_bpActiveIdx]) {
+        e.preventDefault();
+        pickBuilderPlayer(_bpMatches[_bpActiveIdx].name);
+      } else if (e.key === 'Escape') {
+        closeBuilderPlayerMenu();
+      }
+    }
+    function highlightBuilderOpt() {
+      const m = document.getElementById('b-player-menu');
+      if (!m) return;
+      const items = m.querySelectorAll('.bp-opt');
+      items.forEach((el, i) => el.classList.toggle('active', i === _bpActiveIdx));
+      if (items[_bpActiveIdx]) items[_bpActiveIdx].scrollIntoView({ block: 'nearest' });
+    }
+    function renderBuilderPlayerMenu() {
+      const m = document.getElementById('b-player-menu');
+      const inp = document.getElementById('b-player');
+      const spEl = document.getElementById('b-sport');
+      if (!m || !inp) return;
+      const sport = (spEl && spEl.value) || 'NFL';
+      const q = inp.value.trim().toLowerCase();
+      const raw = (liveData.players && liveData.players[sport]) || [];
+      const offPos = new Set(['QB', 'RB', 'WR', 'TE']);
+      let filtered = raw.filter(p => p && p.name);
+      if (q) {
+        const toks = q.split(/\s+/).filter(Boolean);
+        filtered = filtered.filter(p => {
+          const hay = `${p.name} ${p.team || ''} ${p.pos || ''}`.toLowerCase();
+          return toks.every(t => hay.includes(t));
+        });
+      } else if (sport === 'NFL') {
+        const skill = filtered.filter(p => offPos.has(String(p.pos || '').toUpperCase()));
+        if (skill.length) filtered = skill;
+      }
+      filtered.sort((a, b) => {
+        const an = a.name.toLowerCase(), bn = b.name.toLowerCase();
+        if (q) {
+          const aSt = an.startsWith(q) ? 0 : (an.includes(' ' + q) ? 1 : 2);
+          const bSt = bn.startsWith(q) ? 0 : (bn.includes(' ' + q) ? 1 : 2);
+          if (aSt !== bSt) return aSt - bSt;
+        }
+        const aSk = (sport === 'NFL' && offPos.has(String(a.pos || '').toUpperCase())) ? 0 : 1;
+        const bSk = (sport === 'NFL' && offPos.has(String(b.pos || '').toUpperCase())) ? 0 : 1;
+        if (aSk !== bSk) return aSk - bSk;
+        return an.localeCompare(bn);
+      });
+      _bpMatches = filtered.slice(0, 40);
+      _bpActiveIdx = -1;
+      if (!_bpMatches.length) {
+        m.classList.remove('open');
+        return;
+      }
+      m.innerHTML = _bpMatches.map((p, idx) => {
+        const safeNm = String(p.name || '').replace(/'/g, "\\'");
+        const inj = getPlayerInjury(sport, p.name, p.id);
+        return `<div class="bp-opt" onmousedown="event.preventDefault();pickBuilderPlayer('${safeNm}')">
+          <span>${escInj(p.name)}${injBadgeHtml(inj)}</span>
+          <span class="bp-opt-meta">${escInj(p.team || '')}${p.pos ? ` • ${escInj(p.pos)}` : ''}</span>
+        </div>`;
+      }).join('');
+      m.classList.add('open');
+    }
 
     function checkBuilderInjury() {
       const warnEl = document.getElementById('b-inj-warn');
