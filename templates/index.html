@@ -816,7 +816,7 @@
 
   <header class="hero-header">
     <div class="hero-inner">
-      <div class="logo-box">
+      <div class="logo-box" onclick="goHome()" style="cursor:pointer" title="Back to Home">
         <img class="brand-logo logo-dark" src="/static/logo-dark-opt.jpg?v=3" alt="OmniStatPro" width="880" height="293" decoding="async" fetchpriority="high">
       </div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
@@ -834,7 +834,7 @@
        ======================================================================== -->
   <div class="nav-bar">
     <div class="nav">
-      <button class="tab-btn active" data-t="cards" onclick="setTab('cards')"><span class="lbl-full">My Bet </span>Cards (<span id="card-cnt">0</span>)</button>
+      <button class="tab-btn" data-t="cards" onclick="setTab('cards')"><span class="lbl-full">My Bet </span>Cards (<span id="card-cnt">0</span>)</button>
       <button class="tab-btn" data-t="build" onclick="setTab('build')">+ Build<span class="lbl-full"> Bet Card</span></button>
       <button class="tab-btn" data-t="scoreboard" onclick="setTab('scoreboard')"><span class="lbl-full">Live Scoreboard</span><span class="lbl-short">Scores</span></button>
       <button class="tab-btn" data-t="stats" onclick="setTab('stats')"><span class="lbl-full">Live </span>Stats</button>
@@ -1281,7 +1281,7 @@
       found.sort((a, b) => (a.rank ?? 5) - (b.rank ?? 5) || String(a.name).localeCompare(String(b.name)));
       return found;
     }
-    let curTab = 'cards', curLg = 'ALL', curSt = 'in', curPlg = 'NFL', draftLegs = [];
+    let curTab = 'cards', showLandingHome = true, curLg = 'ALL', curSt = 'in', curPlg = 'NFL', draftLegs = [];
     let userCards = JSON.parse(localStorage.getItem('osp_cards') || '[]');
     let sortCol = 'PASS YDS', sortDir = 1;
     localStorage.removeItem('osp_theme');
@@ -1299,7 +1299,21 @@
       t._tm = setTimeout(() => t.style.display = 'none', 2200);
     }
 
+    function goHome() {
+      sharedSweatCard = null;
+      showLandingHome = true;
+      curTab = 'cards';
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      ['scoreboard', 'stats', 'cards', 'build'].forEach(v => {
+        const el = document.getElementById('view-' + v);
+        if (el) el.style.display = (v === 'cards' ? 'block' : 'none');
+      });
+      renderCards();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
     function setTab(t) {
+      showLandingHome = false;
       curTab = t;
       document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.t === t));
       ['scoreboard', 'stats', 'cards', 'build'].forEach(v => {
@@ -2098,7 +2112,7 @@
       if (!container) return;
       try {
         document.getElementById('card-cnt').textContent = userCards.length;
-        const isDemo = userCards.length === 0;
+        const isDemo = showLandingHome || userCards.length === 0;
         const parseAmt = v => parseFloat(String(v ?? 0).replace(/[^0-9.-]/g, '')) || 0;
 
         const outcomeCache = new WeakMap();
@@ -2252,8 +2266,12 @@
             <span class="book-badge bk-kal">Kalshi</span>
           </div>
           <div class="lp-ctas">
-            <button class="btn-primary" style="padding:11px 20px;font-size:14px" onclick="triggerQuickSlipUpload()">📷 Try Free — Upload a Bet Slip</button>
-            <button class="pill" style="padding:10px 16px;border-color:rgba(56,189,248,0.5);color:#f8fafc" onclick="openAuthModal()">Sign In / Sync Devices</button>
+            ${userCards.length > 0
+              ? `<button class="btn-primary" style="padding:11px 20px;font-size:14px" onclick="setTab('cards')">🎯 Open My Bet Cards (${userCards.length})</button>
+                 <button class="pill" style="padding:10px 16px;border-color:rgba(56,189,248,0.5);color:#f8fafc" onclick="triggerQuickSlipUpload()">📷 Upload Bet Slip</button>`
+              : `<button class="btn-primary" style="padding:11px 20px;font-size:14px" onclick="triggerQuickSlipUpload()">📷 Try Free — Upload a Bet Slip</button>
+                 ${!currentUser ? `<button class="pill" style="padding:10px 16px;border-color:rgba(56,189,248,0.5);color:#f8fafc" onclick="openAuthModal()">Sign In / Sync Devices</button>` : ''}`
+            }
             <button class="pill" style="padding:10px 15px;color:#cbd5e1" onclick="setTab('build')">+ Build Manually</button>
           </div>
         </section>
@@ -2686,7 +2704,7 @@
           });
           const cardsHtml = sortedActive.map((c, i) => renderSingleCard(c, isDemo ? i : userCards.indexOf(c), isDemo, false)).join('');
           secTitle = isDemo
-            ? `<h2>Live Demo Slips <span style="font-size:13px;font-weight:600;color:var(--muted)">(Updates live — disappears once you build your first card)</span></h2>`
+            ? `<h2>Live Demo Slips <span style="font-size:13px;font-weight:600;color:var(--muted)">(${userCards.length > 0 ? 'Live sample slips — click "My Bet Cards" above for your saved slips' : 'Updates live — click "Upload a Bet Slip" or "+ Build" to track your own'})</span></h2>`
             : `<h2>Active Bet Cards (${activeList.length})</h2>`;
           gridWrap = cardsHtml
             ? `<div class="grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:16px;align-items:start">${cardsHtml}</div>`
