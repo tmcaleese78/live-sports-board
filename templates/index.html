@@ -258,9 +258,16 @@
       background: linear-gradient(180deg, #f8fafc 0%, #e2e8f0 35%, #cbd5e1 70%, #94a3b8 100%) !important;
       color: #020617 !important; font-weight: 600 !important;
       padding: 8px 12px; display: flex; align-items: center;
-      justify-content: space-between; font-size: 11.5px;
+      justify-content: space-between; font-size: 11.5px; flex-wrap: wrap; gap: 4px 8px;
       text-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
     }
+    .sb-wx {
+      display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px; border-radius: 999px;
+      background: #0f172a; color: #e2e8f0; font-size: 10.5px; font-weight: 800;
+      letter-spacing: 0.01em; white-space: nowrap; text-shadow: none;
+    }
+    .sb-wx.is-dome { color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.5); }
+    .sb-wx.is-alert { background: #451a03; color: #fde047; border: 1px solid rgba(245, 158, 11, 0.7); }
     .sb-badge { display: inline-flex; align-items: center; gap: 6px; }
     .sb-live-tag {
       display: inline-flex; align-items: center; gap: 5px;
@@ -1429,9 +1436,13 @@
           const ouTxt = ouMatch ? `O/U ${ouMatch.at(1)}` : '';
           const spPart = oddsStr.split('|').at(0).trim();
           const spTxt = /^[A-Z0-9]+\s*[+-]?\d+(?:\.\d+)?$/i.test(spPart) ? `Spread: ${spPart}` : '';
-          const footParts = [spTxt, ouTxt].filter(Boolean);
+          const wx = g.wx;
+          const wxCls = wx ? (wx.indoor ? 'is-dome' : (wx.alert ? 'is-alert' : '')) : '';
+          const wxTip = wx ? (wx.indoor ? `${wx.desc || 'Indoor Dome'}` : `Kickoff Forecast: ${wx.desc ? wx.desc + ' • ' : ''}${wx.text}`) : '';
+          const wxHtml = (wx && wx.text) ? `<span class="sb-wx ${wxCls}" title="${escInj(wxTip)}">${wx.icon || ''} ${escInj(wx.text)}</span>` : '';
+          const footParts = [spTxt, ouTxt, wxHtml].filter(Boolean);
           const footHtml = footParts.length
-            ? `<div class="sb-foot"><span>${spTxt}</span><span>${ouTxt}</span></div>`
+            ? `<div class="sb-foot">${spTxt ? `<span>${spTxt}</span>` : ''}${ouTxt ? `<span>${ouTxt}</span>` : ''}${wxHtml}</div>`
             : '';
 
           return `<div class="sb-card ${isLive ? 'is-live' : ''}" style="cursor:pointer" onclick="openBox('${lg}','${g.id}','${gameLbl}')">

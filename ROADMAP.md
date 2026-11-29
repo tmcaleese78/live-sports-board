@@ -22,7 +22,7 @@
 
 • Live ESPN Scoreboard & Box Scores (web_live.py):
 	• Fast cached startup (get_live_payload) + /ping 24/7 keep-alive endpoint.
-	• Live NFL, NBA, and CFB game clocks, scores, possession indicators, clickable Game Box Score modals (/api/boxscore/<lg>/<eid>), and clickable Player Game Log modals (/api/player/<lg>/<pid>).
+	• Live NFL, NBA, and full FBS CFB (groups=80 + Top-25 rankings) game clocks, scores, possession indicators, NFL/CFB Dome indicators & kickoff weather forecasts (temp, wind mph, precip % via Open-Meteo), clickable Game Box Score modals (/api/boxscore/<lg>/<eid>), and clickable Player Game Log modals (/api/player/<lg>/<pid>).
 	• Full NFL stat coverage: PASS YDS, PASS TD, PASS ATT, COMP (Pass Comp), RUSH YDS, RUSH ATT (CAR), RUSH TD, REC YDS, REC, REC TGTS (Rec Targets), REC TD, SCRIM YDS (RUSH YDS + REC YDS), and combined TD (Anytime TD).
 	• Full NBA stat coverage: PTS, REB, AST, 3PM, STL, BLK, PRA, PR, PA, RA.
 	• Full 32-team NFL & 30-team NBA cached roster coverage (including bye-week/off-slate teams) + gzip response compression, 7-day static asset caching, and persistent ESPN HTTP session.

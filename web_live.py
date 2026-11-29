@@ -364,6 +364,216 @@ def clean_hex(val, fallback):
     s = str(val or "").strip().lstrip("#")
     return f"#{s}" if len(s) == 6 else fallback
 
+_US_STATES = {
+    "AL": "Alabama", "AK": "Alaska", "AZ": "Arizona", "AR": "Arkansas", "CA": "California",
+    "CO": "Colorado", "CT": "Connecticut", "DE": "Delaware", "FL": "Florida", "GA": "Georgia",
+    "HI": "Hawaii", "ID": "Idaho", "IL": "Illinois", "IN": "Indiana", "IA": "Iowa",
+    "KS": "Kansas", "KY": "Kentucky", "LA": "Louisiana", "ME": "Maine", "MD": "Maryland",
+    "MA": "Massachusetts", "MI": "Michigan", "MN": "Minnesota", "MS": "Mississippi", "MO": "Missouri",
+    "MT": "Montana", "NE": "Nebraska", "NV": "Nevada", "NH": "New Hampshire", "NJ": "New Jersey",
+    "NM": "New Mexico", "NY": "New York", "NC": "North Carolina", "ND": "North Dakota", "OH": "Ohio",
+    "OK": "Oklahoma", "OR": "Oregon", "PA": "Pennsylvania", "RI": "Rhode Island", "SC": "South Carolina",
+    "SD": "South Dakota", "TN": "Tennessee", "TX": "Texas", "UT": "Utah", "VT": "Vermont",
+    "VA": "Virginia", "WA": "Washington", "WV": "West Virginia", "WI": "Wisconsin", "WY": "Wyoming",
+    "DC": "District of Columbia"
+}
+
+_GEO_CACHE = {
+    ("orchard park", "NY"): (42.7738, -78.7870), ("buffalo", "NY"): (42.7738, -78.7870),
+    ("foxborough", "MA"): (42.0909, -71.2643), ("miami gardens", "FL"): (25.9580, -80.2389),
+    ("east rutherford", "NJ"): (40.8135, -74.0745), ("baltimore", "MD"): (39.2780, -76.6227),
+    ("cincinnati", "OH"): (39.0955, -84.5161), ("cleveland", "OH"): (41.5061, -81.6995),
+    ("pittsburgh", "PA"): (40.4468, -80.0158), ("jacksonville", "FL"): (30.3239, -81.6373),
+    ("nashville", "TN"): (36.1665, -86.7713), ("denver", "CO"): (39.7439, -105.0201),
+    ("kansas city", "MO"): (39.0489, -94.4839), ("philadelphia", "PA"): (39.9008, -75.1675),
+    ("landover", "MD"): (38.9076, -76.8645), ("chicago", "IL"): (41.8623, -87.6167),
+    ("green bay", "WI"): (44.5013, -88.0622), ("charlotte", "NC"): (35.2258, -80.8528),
+    ("tampa", "FL"): (27.9759, -82.5033), ("santa clara", "CA"): (37.4033, -121.9694),
+    ("seattle", "WA"): (47.5952, -122.3316), ("glendale", "AZ"): (33.5276, -112.2626),
+    ("inglewood", "CA"): (33.9535, -118.3392), ("arlington", "TX"): (32.7473, -97.0945),
+    ("atlanta", "GA"): (33.7554, -84.4008), ("detroit", "MI"): (42.3400, -83.0456),
+    ("houston", "TX"): (29.6847, -95.4107), ("indianapolis", "IN"): (39.7601, -86.1639),
+    ("las vegas", "NV"): (36.0909, -115.1833), ("minneapolis", "MN"): (44.9736, -93.2575),
+    ("new orleans", "LA"): (29.9511, -90.0812), ("london", ""): (51.5560, -0.2796),
+    ("munich", ""): (48.2188, 11.6247), ("berlin", ""): (52.5147, 13.2395),
+    ("madrid", ""): (40.4530, -3.6883), ("dublin", ""): (53.3607, -6.2512)
+}
+_WX_CACHE = {}
+_WX_WARM_LOCK = threading.Lock()
+_WX_WARMING = False
+
+def _wmo_info(code):
+    c = int(code or 0)
+    if c in (0, 1): return ("☀️", "Clear", False)
+    if c == 2: return ("⛅", "Partly Cloudy", False)
+    if c == 3: return ("☁️", "Cloudy", False)
+    if c in (45, 48): return ("🌫️", "Fog", False)
+    if c in (51, 53, 55, 56, 57): return ("🌦️", "Drizzle", True)
+    if c in (61, 63, 65, 66, 67, 80, 81, 82): return ("🌧️", "Rain", True)
+    if c in (71, 73, 75, 77, 85, 86): return ("❄️", "Snow", True)
+    if c in (95, 96, 99): return ("⛈️", "Storm", True)
+    return ("🌤️", "", False)
+
+def _espn_wx_icon(desc):
+    s = str(desc or "").lower()
+    if "snow" in s or "flurr" in s or "sleet" in s: return ("❄️", True)
+    if "thunder" in s or "storm" in s: return ("⛈️", True)
+    if "rain" in s or "shower" in s or "drizzle" in s: return ("🌧️", True)
+    if "fog" in s or "mist" in s: return ("🌫️", False)
+    if "partly" in s or "mostly sunny" in s: return ("⛅", False)
+    if "cloud" in s or "overcast" in s: return ("☁️", False)
+    return ("☀️", False)
+
+def _kickoff_hour_utc(iso_str):
+    if not iso_str:
+        return ""
+    try:
+        dt = datetime.fromisoformat(str(iso_str).replace("Z", "+00:00")).astimezone(timezone.utc)
+        return dt.strftime("%Y-%m-%dT%H:00")
+    except Exception:
+        return ""
+
+def _geocode_city(city, state):
+    c_key = (str(city or "").strip().lower(), str(state or "").strip().upper())
+    if not c_key[0]:
+        return None
+    if c_key in _GEO_CACHE:
+        return _GEO_CACHE[c_key]
+    try:
+        r = _ESPN_SESSION.get(
+            "https://geocoding-api.open-meteo.com/v1/search",
+            params={"name": city, "count": 8, "language": "en", "format": "json"},
+            timeout=5
+        ).json()
+        results = r.get("results") or []
+        st_full = _US_STATES.get(c_key[1], "").lower()
+        chosen = None
+        if st_full:
+            chosen = next((x for x in results if x.get("country_code") == "US" and str(x.get("admin1") or "").lower() == st_full), None)
+        if not chosen and c_key[1]:
+            chosen = next((x for x in results if x.get("country_code") == "US"), None)
+        if not chosen and results:
+            chosen = results[0]
+        if chosen and chosen.get("latitude") is not None and chosen.get("longitude") is not None:
+            coords = (round(float(chosen["latitude"]), 3), round(float(chosen["longitude"]), 3))
+            _GEO_CACHE[c_key] = coords
+            return coords
+    except Exception:
+        pass
+    _GEO_CACHE[c_key] = None
+    return None
+
+def _fetch_open_meteo_batch(jobs):
+    """jobs: list of (city, state, hr_utc). Populates _WX_CACHE."""
+    if not jobs:
+        return False
+    now = time.time()
+    need_geo = []
+    for city, state, _ in jobs:
+        ck = (city.strip().lower(), state.strip().upper())
+        if ck[0] and ck not in _GEO_CACHE:
+            need_geo.append((city, state))
+    if need_geo:
+        uniq_geo = list({(c.strip().lower(), s.strip().upper()): (c, s) for c, s in need_geo}.values())
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            list(pool.map(lambda cs: _geocode_city(cs[0], cs[1]), uniq_geo))
+
+    # Deduplicate by (lat, lon, hr_utc)
+    to_fetch = {}
+    for city, state, hr_utc in jobs:
+        if not hr_utc:
+            continue
+        ck = (city.strip().lower(), state.strip().upper())
+        coords = _GEO_CACHE.get(ck)
+        if not coords:
+            continue
+        wx_key = (ck[0], ck[1], hr_utc)
+        cached = _WX_CACHE.get(wx_key)
+        if cached and (now - cached["ts"]) < 1800:
+            continue
+        to_fetch[wx_key] = (coords[0], coords[1], hr_utc)
+
+    if not to_fetch:
+        return False
+
+    items = list(to_fetch.items())
+    updated = False
+    for i in range(0, len(items), 25):
+        chunk = items[i:i + 25]
+        lats = ",".join(str(v[0]) for _, v in chunk)
+        lons = ",".join(str(v[1]) for _, v in chunk)
+        try:
+            resp = _ESPN_SESSION.get(
+                "https://api.open-meteo.com/v1/forecast",
+                params={
+                    "latitude": lats,
+                    "longitude": lons,
+                    "hourly": "temperature_2m,precipitation_probability,weather_code,wind_speed_10m",
+                    "temperature_unit": "fahrenheit",
+                    "wind_speed_unit": "mph",
+                    "timezone": "UTC",
+                    "past_days": 1,
+                    "forecast_days": 8
+                },
+                timeout=6
+            ).json()
+            res_list = resp if isinstance(resp, list) else ([resp] if isinstance(resp, dict) and resp.get("hourly") else [])
+            for (wx_key, (_, _, hr_utc)), obj in zip(chunk, res_list):
+                hr = (obj or {}).get("hourly") or {}
+                times = hr.get("time") or []
+                if hr_utc not in times:
+                    continue
+                idx = times.index(hr_utc)
+                t_arr = hr.get("temperature_2m") or []
+                w_arr = hr.get("wind_speed_10m") or []
+                p_arr = hr.get("precipitation_probability") or []
+                c_arr = hr.get("weather_code") or []
+                temp = round(float(t_arr[idx])) if idx < len(t_arr) and t_arr[idx] is not None else None
+                wind = round(float(w_arr[idx])) if idx < len(w_arr) and w_arr[idx] is not None else None
+                precip = round(float(p_arr[idx])) if idx < len(p_arr) and p_arr[idx] is not None else 0
+                wcode = c_arr[idx] if idx < len(c_arr) and c_arr[idx] is not None else 0
+                if temp is None:
+                    continue
+                icon, desc, code_alert = _wmo_info(wcode)
+                is_alert = bool(code_alert or (wind is not None and wind >= 15) or precip >= 40 or temp <= 32)
+                parts = [f"{temp}°F"]
+                if wind is not None:
+                    parts.append(f"{wind} mph")
+                if precip >= 20:
+                    parts.append(f"{precip}%")
+                _WX_CACHE[wx_key] = {
+                    "ts": now,
+                    "data": {
+                        "indoor": False,
+                        "icon": icon,
+                        "text": " · ".join(parts),
+                        "desc": desc,
+                        "alert": is_alert
+                    }
+                }
+                updated = True
+        except Exception:
+            continue
+    return updated
+
+def _trigger_weather_warm(jobs):
+    global _WX_WARMING
+    if not jobs:
+        return
+    with _WX_WARM_LOCK:
+        if _WX_WARMING:
+            return
+        _WX_WARMING = True
+    def _runner():
+        global _WX_WARMING
+        try:
+            if _fetch_open_meteo_batch(jobs):
+                _CACHE["ts"] = 0
+        finally:
+            with _WX_WARM_LOCK:
+                _WX_WARMING = False
+    threading.Thread(target=_runner, daemon=True).start()
+
 def _extract_rank(comp_obj):
     try:
         r = int((comp_obj.get("curatedRank") or {}).get("current") or 0)
@@ -391,6 +601,7 @@ def parse_scoreboard(sport_path, lg_code, fast=False):
     games, players = list(), list()
     seen_p = set()
     box_tasks, roster_tasks = list(), list()
+    wx_missing_jobs = list()
     for ev in events:
         eid = ev.get("id", "")
         comp = next(iter(ev.get("competitions", list())), {})
@@ -427,10 +638,44 @@ def parse_scoreboard(sport_path, lg_code, fast=False):
         a_rank = _extract_rank(away) if lg_code == "cfb" else 0
         h_rank = _extract_rank(home) if lg_code == "cfb" else 0
         top_rank = min([r for r in (a_rank, h_rank) if r > 0], default=99)
+
+        wx_obj = None
+        wx_job_key = None
+        if lg_code in ("nfl", "cfb"):
+            venue = comp.get("venue") or {}
+            v_name = str(venue.get("fullName") or "")
+            is_indoor = bool(venue.get("indoor")) or ("dome" in v_name.lower())
+            if is_indoor:
+                wx_obj = {"indoor": True, "icon": "🏟️", "text": "Dome", "desc": v_name or "Indoor Stadium", "alert": False}
+            else:
+                addr = venue.get("address") or {}
+                city = str(addr.get("city") or "").strip()
+                st_ab = str(addr.get("state") or "").strip().upper()
+                hr_utc = _kickoff_hour_utc(ev.get("date", ""))
+                if city and hr_utc:
+                    wx_job_key = (city.lower(), st_ab, hr_utc)
+                    cached_wx = _WX_CACHE.get(wx_job_key)
+                    if cached_wx and (time.time() - cached_wx["ts"]) < 1800:
+                        wx_obj = cached_wx["data"]
+                    else:
+                        wx_missing_jobs.append((city, st_ab, hr_utc))
+                if not wx_obj:
+                    ewx = ev.get("weather") or comp.get("weather") or {}
+                    e_temp = ewx.get("temperature")
+                    e_desc = str(ewx.get("displayValue") or "").strip()
+                    if e_temp is not None or e_desc:
+                        e_ico, e_al = _espn_wx_icon(e_desc)
+                        try:
+                            t_int = round(float(e_temp)) if e_temp is not None else None
+                        except Exception:
+                            t_int = None
+                        e_txt = " · ".join([x for x in [f"{t_int}°F" if t_int is not None else "", e_desc] if x])
+                        wx_obj = {"indoor": False, "icon": e_ico, "text": e_txt, "desc": e_desc, "alert": bool(e_al or (t_int is not None and t_int <= 32))}
+
         games.append({
             "rank": sort_rank, "top_rank": top_rank, "date": str(ev.get("date", "")),
             "id": eid, "league": lg_code.upper(), "state": state, "status": status,
-            "tv": tv, "odds": odds_txt,
+            "tv": tv, "odds": odds_txt, "wx": wx_obj, "_wx_key": wx_job_key,
             "away": a_name, "away_full": a_full, "arank": a_rank, "arec": a_rec, "ascore": str(away.get("score", "0")), "aposs": (poss_id == str(away.get("id", "")) and state == "in"),
             "home": h_name, "home_full": h_full, "hrank": h_rank, "hrec": h_rec, "hscore": str(home.get("score", "0")), "hposs": (poss_id == str(home.get("id", "")) and state == "in"),
             "bg0": bg0, "fg0": "#ffffff", "lg0": lg0,
@@ -447,6 +692,17 @@ def parse_scoreboard(sport_path, lg_code, fast=False):
             roster_tasks.append({"ab": ab, "meta": meta, "status": status, "state": state})
         if state != "pre":
             box_tasks.append({"eid": eid, "team_meta": team_meta, "status": status, "state": state})
+    if wx_missing_jobs:
+        if not fast and lg_code == "nfl":
+            _fetch_open_meteo_batch(wx_missing_jobs)
+            for gm in games:
+                wk = gm.get("_wx_key")
+                if wk and wk in _WX_CACHE:
+                    gm["wx"] = _WX_CACHE[wk]["data"]
+        else:
+            _trigger_weather_warm(wx_missing_jobs)
+    for gm in games:
+        gm.pop("_wx_key", None)
     if fast:
         games.sort(key=lambda g: (g["rank"], g.get("top_rank", 99), g["date"]))
         return games, []
