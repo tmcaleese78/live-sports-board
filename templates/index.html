@@ -720,8 +720,11 @@
     .lp-feat-t { font-size: 14.5px; font-weight: 800; color: #f8fafc; margin-bottom: 4px; }
     .lp-feat-d { font-size: 12.5px; line-height: 1.45; color: #94a3b8; }
     .lp-footer {
-      margin-top: 26px; padding: 16px; border-top: 1px solid rgba(56, 189, 248, 0.18);
-      text-align: center; color: #64748b; font-size: 11.5px; line-height: 1.5;
+      margin-top: 26px; padding: 16px 20px;
+      background: linear-gradient(180deg, rgba(15, 23, 42, 0.94), rgba(8, 15, 32, 0.96));
+      border: 1px solid rgba(56, 189, 248, 0.3); border-radius: 14px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+      text-align: center; color: #cbd5e1; font-size: 12.5px; line-height: 1.55;
     }
     button { touch-action: manipulation; }
 
@@ -2681,18 +2684,17 @@
             : `<p style="color:var(--muted)">${emptyText}</p>`;
         }
         const lpFooterHtml = isDemo ? `<footer class="lp-footer">
-          <div style="margin-bottom:10px;display:flex;justify-content:center;gap:8px;flex-wrap:wrap">
+          <div style="margin-bottom:12px;display:flex;justify-content:center;gap:10px;flex-wrap:wrap">
             <button class="btn-primary" style="padding:9px 18px;font-size:13.5px" onclick="triggerQuickSlipUpload()">📷 Upload Your First Bet Slip — Free</button>
-            <button class="pill" style="padding:9px 16px;font-size:13px" onclick="openFeedbackModal()">Contact / Feedback</button>
+            <button class="pill" style="padding:9px 16px;font-size:13px;border-color:rgba(56,189,248,0.45);color:#f8fafc" onclick="openFeedbackModal()">Contact / Feedback</button>
           </div>
-          <div>Questions or suggestions? Email <a href="mailto:info@omnistatpro.com" style="color:#38bdf8;font-weight:700;text-decoration:none">info@omnistatpro.com</a></div>
-          <div style="margin-top:6px">OmniStatPro is an independent live sports tracking tool for informational and entertainment purposes only. Not affiliated with, endorsed by, or sponsored by the NFL, NBA, NCAA, FanDuel, DraftKings, PrizePicks, Underdog, or Kalshi.</div>
-          <div style="margin-top:4px">Must be 21+ (18+ where permitted). Gambling problem? Call 1-800-GAMBLER.</div>
-        </footer>` : `<footer class="lp-footer" style="margin-top:24px">
-          <span>Have a feature idea or slip issue? </span>
-          <a href="#" onclick="openFeedbackModal();return false" style="color:#38bdf8;font-weight:700;text-decoration:none">Send Feedback</a>
-          <span> • </span>
-          <a href="mailto:info@omnistatpro.com" style="color:#94a3b8;font-weight:600;text-decoration:none">info@omnistatpro.com</a>
+          <div style="font-size:13px;color:#e2e8f0;font-weight:600">Questions or suggestions? Email <a href="mailto:info@omnistatpro.com" style="color:#38bdf8;font-weight:800;text-decoration:none">info@omnistatpro.com</a></div>
+          <div style="margin-top:10px;padding-top:10px;border-top:1px solid rgba(56,189,248,0.18);color:#cbd5e1;font-size:12px">OmniStatPro is an independent live sports tracking tool for informational and entertainment purposes only. Not affiliated with, endorsed by, or sponsored by the NFL, NBA, NCAA, FanDuel, DraftKings, PrizePicks, Underdog, or Kalshi.</div>
+          <div style="margin-top:5px;color:#e2e8f0;font-size:12px;font-weight:700">Must be 21+ (18+ where permitted). Gambling problem? Call 1-800-GAMBLER.</div>
+        </footer>` : `<footer class="lp-footer" style="margin-top:24px;display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap">
+          <span style="color:#e2e8f0;font-weight:600">Have a feature idea or slip issue?</span>
+          <button class="pill" style="padding:5px 13px;font-size:12px;border-color:rgba(56,189,248,0.6);color:#38bdf8;font-weight:800" onclick="openFeedbackModal()">Send Feedback</button>
+          <a href="mailto:info@omnistatpro.com" style="color:#cbd5e1;font-weight:700;text-decoration:none;font-size:12.5px">info@omnistatpro.com</a>
         </footer>`;
         container.innerHTML = heroHtml + viewSwitchHtml + stripHtml + injBannerHtml + filterHtml + secTitle + gridWrap + adminSampleSection + lpFooterHtml;
       } catch (err) {
