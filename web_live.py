@@ -806,6 +806,20 @@ def _trigger_weather_warm(jobs):
                 _WX_WARMING = False
     threading.Thread(target=_runner, daemon=True).start()
 
+_CFB_CONFS = {
+    "1": "ACC",
+    "4": "Big 12",
+    "5": "Big Ten",
+    "8": "SEC",
+    "9": "Pac-12",
+    "12": "Conference USA",
+    "15": "MAC",
+    "17": "Mountain West",
+    "18": "Independents",
+    "37": "Sun Belt",
+    "151": "American"
+}
+
 def _extract_rank(comp_obj):
     try:
         r = int((comp_obj.get("curatedRank") or {}).get("current") or 0)
@@ -870,6 +884,22 @@ def parse_scoreboard(sport_path, lg_code, fast=False):
         a_rank = _extract_rank(away) if lg_code == "cfb" else 0
         h_rank = _extract_rank(home) if lg_code == "cfb" else 0
         top_rank = min([r for r in (a_rank, h_rank) if r > 0], default=99)
+        confs = []
+        if lg_code == "cfb":
+            c_set = set()
+            for tm_x in (a_tm, h_tm):
+                cid = str(tm_x.get("conferenceId") or "").strip()
+                if cid in _CFB_CONFS:
+                    c_set.add(_CFB_CONFS[cid])
+            grp_obj = comp.get("groups") or {}
+            g_id = str(grp_obj.get("id") or "").strip()
+            if g_id in _CFB_CONFS:
+                c_set.add(_CFB_CONFS[g_id])
+            elif grp_obj.get("shortName"):
+                sn = str(grp_obj.get("shortName")).strip()
+                if sn and sn.upper() not in ("FBS", "TOP 25"):
+                    c_set.add(sn)
+            confs = sorted(c_set)
 
         wx_obj = None
         wx_job_key = None
@@ -907,7 +937,7 @@ def parse_scoreboard(sport_path, lg_code, fast=False):
         games.append({
             "rank": sort_rank, "top_rank": top_rank, "date": str(ev.get("date", "")),
             "id": eid, "league": lg_code.upper(), "state": state, "status": status,
-            "tv": tv, "odds": odds_txt, "wx": wx_obj, "_wx_key": wx_job_key,
+            "tv": tv, "odds": odds_txt, "wx": wx_obj, "_wx_key": wx_job_key, "confs": confs,
             "away": a_name, "away_full": a_full, "arank": a_rank, "arec": a_rec, "ascore": str(away.get("score", "0")), "aposs": (poss_id == str(away.get("id", "")) and state == "in"),
             "home": h_name, "home_full": h_full, "hrank": h_rank, "hrec": h_rec, "hscore": str(home.get("score", "0")), "hposs": (poss_id == str(home.get("id", "")) and state == "in"),
             "bg0": bg0, "fg0": "#ffffff", "lg0": lg0,

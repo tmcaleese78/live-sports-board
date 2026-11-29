@@ -782,6 +782,21 @@
           <button class="pill" data-lg="NFL" onclick="setLg('NFL')">NFL</button>
           <button class="pill" data-lg="NBA" onclick="setLg('NBA')">NBA</button>
           <button class="pill" data-lg="CFB" onclick="setLg('CFB')">CFB</button>
+          <select id="cfb-conf-filter" onchange="setCfbConf(this.value)" style="padding:7px 11px;font-size:12.5px;font-weight:800;border-radius:999px">
+            <option value="TOP25">CFB: Top 25</option>
+            <option value="ALL">CFB: All FBS</option>
+            <option value="SEC">SEC</option>
+            <option value="Big Ten">Big Ten</option>
+            <option value="Big 12">Big 12</option>
+            <option value="ACC">ACC</option>
+            <option value="American">American (AAC)</option>
+            <option value="Mountain West">Mountain West</option>
+            <option value="Sun Belt">Sun Belt</option>
+            <option value="MAC">MAC</option>
+            <option value="Conference USA">Conference USA</option>
+            <option value="Pac-12">Pac-12</option>
+            <option value="Independents">FBS Independents</option>
+          </select>
         </div>
       </div>
       <div id="games-area">Loading live games...</div>
@@ -1216,9 +1231,16 @@
       if (t === 'build') { syncBuilderOpts(); renderDraft(); }
     }
 
+    let curCfbConf = 'TOP25';
     function setLg(lg) {
       curLg = lg;
       document.querySelectorAll('[data-lg]').forEach(b => b.classList.toggle('active', b.dataset.lg === lg));
+      const cf = document.getElementById('cfb-conf-filter');
+      if (cf) cf.style.display = (lg === 'ALL' || lg === 'CFB') ? 'inline-block' : 'none';
+      renderGames();
+    }
+    function setCfbConf(val) {
+      curCfbConf = val || 'TOP25';
       renderGames();
     }
 
@@ -1429,9 +1451,21 @@
       let html = '';
       lgs.forEach(lg => {
         const raw = (liveData.games && liveData.games[lg]) || [];
-        const list = raw.filter(g => g.state === curSt);
+        let list = raw.filter(g => g.state === curSt);
+        let lgHeading = `${lg} Games`;
+        if (lg === 'CFB') {
+          if (curCfbConf === 'TOP25') {
+            list = list.filter(g => (Number(g.arank) > 0) || (Number(g.hrank) > 0));
+            lgHeading = 'CFB Top 25 Games';
+          } else if (curCfbConf !== 'ALL') {
+            list = list.filter(g => Array.isArray(g.confs) && g.confs.includes(curCfbConf));
+            lgHeading = `CFB — ${curCfbConf} Games`;
+          } else {
+            lgHeading = 'CFB All FBS Games';
+          }
+        }
         if (!list.length) return;
-        html += `<h2>${lg} Games (${list.length})</h2><div class="grid">` + list.map(g => {
+        html += `<h2>${lgHeading} (${list.length})</h2><div class="grid">` + list.map(g => {
           const isLive = g.state === 'in', stLabel = isLive ? `<span class="sb-live-tag">● ${g.status}</span>` : g.status;
           const awayDisp = g.away_full || g.away, homeDisp = g.home_full || g.home;
           const aRankTxt = g.arank ? `#${g.arank} ` : '', hRankTxt = g.hrank ? `#${g.hrank} ` : '';
