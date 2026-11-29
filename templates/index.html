@@ -1360,12 +1360,12 @@
       if (cachedLive && cachedLive.games) { liveData = cachedLive; rebuildPlayerIndex(); }
     } catch (_) {}
 
-    function showToast(msg) {
+    function showToast(msg, durationMs = 2200) {
       const t = document.getElementById('toast');
       t.textContent = msg;
       t.style.display = 'block';
       clearTimeout(t._tm);
-      t._tm = setTimeout(() => t.style.display = 'none', 2200);
+      t._tm = setTimeout(() => t.style.display = 'none', durationMs);
     }
 
     function goHome() {
@@ -1523,7 +1523,7 @@
       renderCards();
       showToast(autoArchive
         ? 'Auto-Archive ON — completed cards move to Settled History automatically'
-        : 'Auto-Archive OFF — completed cards stay until archived or end of day');
+        : 'Auto-Archive OFF — completed cards stay until archived or end of day', 4500);
     }
 
     function archiveCompletedCards() {
