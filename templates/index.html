@@ -730,9 +730,9 @@
     .an-hdr-row h2 { margin: 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .an-sport-sel {
       padding: 5px 12px !important; font-size: 12px !important; font-weight: 700 !important;
-      border-radius: 999px !important; border: 1px solid rgba(56, 189, 248, 0.45) !important;
-      background: rgba(15, 23, 42, 0.92) !important; color: #e2e8f0 !important;
-      flex-shrink: 0; width: auto !important; max-width: 160px; cursor: pointer;
+      border-radius: 999px !important; border: 1px solid rgba(29, 140, 248, 0.45) !important;
+      background: var(--surface2) !important; color: #ffffff !important;
+      flex-shrink: 0; width: auto !important; max-width: 200px; cursor: pointer;
     }
     .an-card-hdr {
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
@@ -2902,7 +2902,7 @@
               <div class="sweat-box"><div class="sweat-lbl">Live Potential Payout</div><div class="sweat-val" style="color:#38bdf8">${money(actPot)}</div></div>
               <div class="sweat-box"><div class="sweat-lbl">Settled Net P&L</div><div class="sweat-val" style="color:${netPL >= 0 ? '#4ade80' : '#f87171'}">${netPL >= 0 ? '+' : '-'}${money(Math.abs(netPL))}</div></div></div>`);
 
-        const showBookFilters = !isDemo && (curCardView === 'active' || curCardView === 'history') && booksPresent.length > 0;
+        const showBookFilters = !isDemo && curCardView === 'history' && booksPresent.length > 0;
         const filterHtml = showBookFilters ? `<div class="row-flex" style="margin-bottom:14px">
           <button class="pill ${curBookFilter === 'ALL' ? 'active' : ''}" onclick="setBookFilter('ALL')">All Platforms (${viewPool.length})</button>` +
           booksPresent.map(b => `<button class="pill ${curBookFilter === b ? 'active' : ''}" onclick="setBookFilter('${b}')">${b} (${viewPool.filter(c => normBook(c.book) === b).length})</button>`).join('') + `</div>` : '';
@@ -3342,11 +3342,15 @@
             };
             return renderSingleCard(c, uIdx, isDemo, false, slot);
           }).join('');
+          const activeBookSel = (!isDemo && booksPresent.length > 0)
+            ? `<select class="an-sport-sel" aria-label="Filter Active Cards by Platform" onchange="setBookFilter(this.value)"><option value="ALL" ${curBookFilter === 'ALL' ? 'selected' : ''}>All Platforms (${viewPool.length})</option>${booksPresent.map(b => `<option value="${escInj(b)}" ${curBookFilter === b ? 'selected' : ''}>${escInj(b)} (${viewPool.filter(c => normBook(c.book) === b).length})</option>`).join('')}</select>`
+            : '';
           secTitle = isDemo
             ? `<h2>Live Demo Slips <span style="font-size:13px;font-weight:600;color:var(--muted)">(${userCards.length > 0 ? 'Live sample slips — click "My Bet Cards" above for your saved slips' : 'Updates live — click "Upload a Bet Slip" or "+ Build" to track your own'})</span></h2>`
             : `<div class="act-hdr-row">
                 <h2>Active Bet Cards (${activeList.length})</h2>
                 <div class="act-hdr-ctrl">
+                  ${activeBookSel}
                   ${completedActiveCnt > 0 ? `<button class="pill" style="padding:5px 11px;font-size:11.5px;border-color:rgba(56,189,248,0.45);color:#38bdf8" onclick="archiveCompletedCards()">Archive Completed (${completedActiveCnt})</button>` : ''}
                   ${visibleActiveSlots.length >= 2 ? `<button class="pill ${reorderMode ? 'active' : ''}" style="padding:5px 12px;font-size:12px" onclick="toggleReorderMode()" title="Drag card headers on desktop or tap arrows on mobile to rearrange">${reorderMode ? '✓ Done' : '⇅ Reorder'}</button>` : ''}
                   <label class="toggle-wrap" title="When OFF, completed cards stay on Active Cards until you archive them manually or at the end of the day">
