@@ -1511,6 +1511,11 @@
       if (cat === 'PASS') sortCol = 'PASS YDS';
       else if (cat === 'RUSH') sortCol = 'RUSH YDS';
       else if (cat === 'REC') sortCol = 'REC YDS';
+      else if (cat === 'SCORE') sortCol = 'PTS';
+      else if (cat === 'PLAY') sortCol = 'AST';
+      else if (cat === 'COMBO') sortCol = 'PRA';
+      else if (cat === 'DEF') sortCol = 'STL+BLK';
+      else if (cat === 'FOULS') sortCol = 'PF';
       else sortCol = curPlg === 'NFL' ? 'PASS YDS' : 'PTS';
       sortDir = 1;
       document.querySelectorAll('[data-pcat]').forEach(b => b.classList.toggle('active', b.dataset.pcat === cat));
@@ -1956,7 +1961,14 @@
 
     function renderPlayers() {
       const catPills = document.getElementById('p-cat-pills');
-      if (catPills) catPills.style.display = curPlg === 'NFL' ? 'flex' : 'none';
+      if (catPills) {
+        catPills.style.display = 'flex';
+        const pillDefs = curPlg === 'NFL'
+          ? [['ALL', 'All'], ['PASS', 'Passing'], ['RUSH', 'Rushing'], ['REC', 'Receiving']]
+          : [['ALL', 'All'], ['SCORE', 'Scoring'], ['PLAY', 'Playmaking'], ['COMBO', 'Combos (PRA)'], ['DEF', 'Defense (Stocks)'], ['FOULS', 'Foul Trouble']];
+        if (!pillDefs.some(([k]) => k === curPcat)) curPcat = 'ALL';
+        catPills.innerHTML = pillDefs.map(([k, lbl]) => `<button class="pill ${curPcat === k ? 'active' : ''}" data-pcat="${k}" onclick="setPcat('${k}')">${lbl}</button>`).join('');
+      }
 
       const statVal = (p, k) => Number(p && p.stats && p.stats[k]) || 0;
       const hasAnyStat = p => Boolean(p && p.stats && Object.values(p.stats).some(v => (Number(v) || 0) !== 0));
@@ -1966,13 +1978,22 @@
       const catStatKeys = {
         PASS: ['PASS YDS', 'PASS TD', 'COMP', 'PASS ATT'],
         RUSH: ['RUSH YDS', 'RUSH ATT', 'RUSH TD'],
-        REC: ['REC', 'REC YDS', 'REC TGTS', 'REC TD']
+        REC: ['REC', 'REC YDS', 'REC TGTS', 'REC TD'],
+        SCORE: ['PTS', '3PM'],
+        PLAY: ['AST', 'REB', 'TO'],
+        COMBO: ['PRA', 'FANTASY'],
+        DEF: ['STL', 'BLK', 'STL+BLK']
       };
       const q = (document.getElementById('p-search').value || '').trim().toLowerCase();
       const basePool = q.length >= 2 ? fullRoster : allActive;
-      const catFiltered = (!q && curPlg === 'NFL' && curPcat !== 'ALL' && catStatKeys[curPcat])
-        ? basePool.filter(p => catStatKeys[curPcat].some(k => statVal(p, k) !== 0))
-        : basePool;
+      let catFiltered = basePool;
+      if (!q && curPcat !== 'ALL') {
+        if (curPlg === 'NBA' && curPcat === 'FOULS') {
+          catFiltered = basePool.filter(p => statVal(p, 'PF') >= 3);
+        } else if (catStatKeys[curPcat]) {
+          catFiltered = basePool.filter(p => catStatKeys[curPcat].some(k => statVal(p, k) !== 0));
+        }
+      }
 
       const tSel = document.getElementById('p-team-filter');
       const prevT = tSel ? (tSel.value || 'ALL') : 'ALL';
@@ -2001,10 +2022,18 @@
         RUSH: ['RUSH YDS', 'RUSH ATT', 'RUSH TD', 'SCRIM YDS', 'TD'],
         REC: ['REC', 'REC YDS', 'REC TGTS', 'REC TD', 'SCRIM YDS', 'TD']
       };
+      const nbaColsByCat = {
+        ALL: nbaAllCols,
+        SCORE: ['MIN', 'PTS', '3PM', 'PR', 'PA', 'PF'],
+        PLAY: ['MIN', 'AST', 'REB', 'TO', 'RA', 'PA', 'PF'],
+        COMBO: ['MIN', 'PRA', 'PR', 'PA', 'RA', 'FANTASY', 'PF'],
+        DEF: ['MIN', 'STL+BLK', 'STL', 'BLK', 'REB', 'PF'],
+        FOULS: ['MIN', 'PF', 'PTS', 'REB', 'AST', 'PRA']
+      };
       const cols = curPlg === 'NFL'
         ? (nflColsByCat[curPcat] || nflAllCols)
-        : nbaAllCols;
-      const mobileOrder = curPlg === 'NFL' ? (curPcat === 'ALL' ? nflAllCols : cols) : nbaAllCols;
+        : (nbaColsByCat[curPcat] || nbaAllCols);
+      const mobileOrder = curPcat === 'ALL' ? (curPlg === 'NFL' ? nflAllCols : nbaAllCols) : cols;
 
       if (!sortCol || !cols.includes(sortCol)) { sortCol = cols[0]; sortDir = 1; }
       const mSortSel = document.getElementById('p-sort-mobile');
@@ -2019,7 +2048,9 @@
       const topList = list.slice(0, 120);
       const emptyMsg = allActive.length === 0
         ? `No ${curPlg} players have recorded stats yet.`
-        : (!q ? `No ${curPlg} players have recorded ${statLbl(sortCol)} yet.` : `No matching ${curPlg} players with recorded stats.`);
+        : (curPlg === 'NBA' && curPcat === 'FOULS' && !q
+          ? 'No NBA players currently have 3+ fouls.'
+          : (!q ? `No ${curPlg} players have recorded ${statLbl(sortCol)} yet.` : `No matching ${curPlg} players with recorded stats.`));
 
       const hdr = `<tr><th style="width:48px">Team</th><th>Player</th><th>Team</th><th>Status</th>` + cols.map(c => `<th style="cursor:pointer;white-space:nowrap" onclick="sortBy('${c}')">${statLbl(c)}${sortCol === c ? (sortDir === 1 ? ' ▼' : ' ▲') : ''}</th>`).join('') + `</tr>`;
       const rows = topList.length
@@ -2028,7 +2059,12 @@
             const logoHtml = p.logo ? `<img src="${p.logo}" alt="${p.team || ''}" loading="lazy" decoding="async">` : '';
             const safeName = String(p.name || '').replace(/'/g, "\\'");
             const nameHtml = p.id ? `<span class="p-link" onclick="openPlayerCard('${curPlg}','${p.id}','${safeName}')">${p.name}</span>` : p.name;
-            return `<tr class="p-row" style="--tm-clr:${bg}"><td class="tm-logo-td">${logoHtml}</td><td class="p-name-td">${nameHtml}</td><td class="p-sub-td">${p.team}</td><td class="p-sub-td">${p.status}</td>` + cols.map(c => `<td>${statVal(p, c)}</td>`).join('') + `</tr>`;
+            return `<tr class="p-row" style="--tm-clr:${bg}"><td class="tm-logo-td">${logoHtml}</td><td class="p-name-td">${nameHtml}</td><td class="p-sub-td">${p.team}</td><td class="p-sub-td">${p.status}</td>` + cols.map(c => {
+              const v = statVal(p, c);
+              if (c === 'PF' && v >= 4) return `<td style="color:#f87171;font-weight:900">${v}</td>`;
+              if (c === 'PF' && v === 3) return `<td style="color:#fbbf24;font-weight:900">${v}</td>`;
+              return `<td>${v}</td>`;
+            }).join('') + `</tr>`;
           }).join('')
         : `<tr><td colspan="${cols.length + 4}" style="padding:20px;text-align:center;color:var(--muted);font-weight:700">${emptyMsg}</td></tr>`;
       document.getElementById('p-table').innerHTML = hdr + rows;
@@ -2300,7 +2336,17 @@
         const frac = calcGameProgress(effSport, pStatus);
         if (frac < 0.14 || frac >= 0.96) return { paceTxt: '', paceCls: '' };
         if (cur === 0 && frac < 0.35) return { paceTxt: '', paceCls: '' };
-        const rawProj = cur / frac;
+        let rawProj = cur / frac;
+        if (effSport === 'NBA' && p) {
+          const minV = Number(p.min) || (p.stats ? Number(p.stats.MIN) || 0 : 0);
+          if (minV >= 6) {
+            const remGameMin = Math.max(0, (1 - frac) * 48);
+            const baseExpMin = p.starter ? 34 : 24;
+            const projMin = Math.min(minV + remGameMin, Math.max(minV, Math.min(40, (baseExpMin * 0.65) + ((minV / frac) * 0.35))));
+            const minProj = (cur / minV) * projMin;
+            rawProj = (minProj * 0.7) + (rawProj * 0.3);
+          }
+        }
         const proj = tgt < 10 ? (Math.round(rawProj * 10) / 10) : Math.round(rawProj);
         const good = isUnder ? (proj < tgt) : (proj >= tgt);
         return {
