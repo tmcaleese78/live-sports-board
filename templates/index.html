@@ -23,6 +23,8 @@
       --surface: rgba(11, 18, 34, 0.86);
       --surface2: rgba(17, 27, 51, 0.92);
       --border: rgba(56, 189, 248, 0.18);
+      --silver-bdr: rgba(203, 213, 225, 0.65);
+      --silver-bdr-hover: #e2e8f0;
       --text: #f8fafc;
       --muted: #94a3b8;
       --accent: #1d8cf8;
@@ -154,11 +156,11 @@
     }
     .card, .sb-card {
       background: var(--surface); border-radius: 16px;
-      border: 1px solid var(--border); box-shadow: var(--shadow);
+      border: 1.5px solid var(--silver-bdr); box-shadow: var(--shadow);
       overflow: hidden; transition: transform .18s ease, border-color .18s ease;
     }
     .card:hover, .sb-card:hover {
-      transform: translateY(-2px); border-color: rgba(56, 189, 248, 0.45);
+      transform: translateY(-2px); border-color: var(--silver-bdr-hover);
     }
     .card {
       display: flex; flex-direction: column; max-height: 680px;
@@ -616,11 +618,10 @@
     .pace-bad { background: rgba(239, 68, 68, 0.18); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.4); }
     .rg-games { display: grid; gap: 12px; align-items: start; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); margin-bottom: 18px; }
     .rg-game-card {
-      background: var(--surface); border: 1px solid rgba(56, 189, 248, 0.24); border-radius: 13px;
+      background: var(--surface); border: 1.5px solid var(--silver-bdr); border-radius: 13px;
       padding: 11px 13px; cursor: pointer; transition: border-color 0.15s ease;
     }
-    .rg-game-card:hover { border-color: #38bdf8; }
-    .rg-game-card.is-live { border-color: #22c55e; }
+    .rg-game-card:hover { border-color: var(--silver-bdr-hover); }
     .rg-riding-pill {
       display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px;
       background: #0f172a; color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.55);
@@ -628,7 +629,7 @@
     }
     .rg-list { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
     .rg-card {
-      border-radius: 14px; border: 1px solid rgba(56, 189, 248, 0.2);
+      border-radius: 14px; border: 1.5px solid var(--silver-bdr);
       border-left: 5px solid var(--tm-clr, #38bdf8);
       background: linear-gradient(90deg, color-mix(in srgb, var(--tm-clr, #1e293b) 38%, #070d1a) 0%, rgba(11, 18, 34, 0.96) 55%, rgba(7, 13, 26, 0.98) 100%);
       padding: 11px 12px; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.48);
@@ -647,7 +648,7 @@
     .rg-leg-row.miss { border-color: rgba(239, 68, 68, 0.5); background: rgba(220, 38, 38, 0.14); }
     .an-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); margin-top: 12px; }
     .an-card {
-      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      background: var(--surface); border: 1.5px solid var(--silver-bdr); border-radius: 14px;
       padding: 14px 16px; box-shadow: var(--shadow);
     }
     .an-card h3 {
@@ -660,7 +661,7 @@
     .an-bar-track { height: 7px; width: 100%; border-radius: 999px; background: rgba(148, 163, 184, 0.16); overflow: hidden; }
     .an-bar-fill { height: 100%; border-radius: 999px; transition: width 0.35s ease; }
     .an-chart-wrap {
-      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      background: var(--surface); border: 1.5px solid var(--silver-bdr); border-radius: 14px;
       padding: 14px 16px; margin-bottom: 14px; box-shadow: var(--shadow);
     }
     .an-hdr-row {
