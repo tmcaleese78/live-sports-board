@@ -739,6 +739,22 @@
     }
     .toggle-lbl { font-size: 12px; font-weight: 700; color: #ffffff; white-space: nowrap; }
     .toggle-wrap input:checked ~ .toggle-lbl { color: #ffffff; }
+    .card.is-draggable .card-drag-zone { cursor: grab; user-select: none; }
+    .card.is-draggable .card-drag-zone:active { cursor: grabbing; }
+    .card.is-dragging { opacity: 0.42; transform: scale(0.985); }
+    .card.drag-over {
+      border-color: #38bdf8 !important;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.55), var(--shadow);
+      transform: translateY(-2px);
+    }
+    .reord-btn {
+      background: var(--surface2); color: #ffffff;
+      border: 1px solid rgba(29, 140, 248, 0.55); border-radius: 999px;
+      padding: 2px 9px; font-size: 11.5px; font-weight: 800; cursor: pointer;
+      transition: all 0.14s ease; touch-action: manipulation;
+    }
+    .reord-btn:hover:not(:disabled) { border-color: #38bdf8; background: rgba(29, 140, 248, 0.25); }
+    .reord-btn:disabled { opacity: 0.3; cursor: default; }
     .lp-hero {
       background: radial-gradient(ellipse 85% 75% at 12% 0%, rgba(29, 140, 248, 0.14), transparent 62%),
         linear-gradient(135deg, #151821 0%, #0d0f14 100%);
@@ -1523,6 +1539,73 @@
     let autoArchive = (() => {
       try { return localStorage.getItem('osp_auto_archive') !== 'false'; } catch (_) { return true; }
     })();
+    let reorderMode = false;
+    let dragCardIdx = -1;
+    let dragAllowed = false;
+    let visibleActiveSlots = [];
+
+    function toggleReorderMode() {
+      reorderMode = !reorderMode;
+      renderCards();
+      if (reorderMode) {
+        showToast('Drag card headers or tap ◀ ▶ to arrange — tap Done when finished', 3600);
+      }
+    }
+
+    function reorderUserCard(fromIdx, toIdx) {
+      if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0 || fromIdx >= userCards.length || toIdx >= userCards.length) return;
+      const [moved] = userCards.splice(fromIdx, 1);
+      userCards.splice(toIdx, 0, moved);
+      try { localStorage.setItem('osp_cards', JSON.stringify(userCards)); } catch (_) {}
+      pushCardsToCloud();
+      renderCards();
+    }
+
+    function stepActiveCard(cardIdx, delta) {
+      const pos = visibleActiveSlots.findIndex(s => s.idx === cardIdx);
+      if (pos === -1) return;
+      const nextPos = pos + delta;
+      if (nextPos < 0 || nextPos >= visibleActiveSlots.length) return;
+      if (visibleActiveSlots[pos].rank !== visibleActiveSlots[nextPos].rank) return;
+      reorderUserCard(cardIdx, visibleActiveSlots[nextPos].idx);
+    }
+
+    function onCardDragZoneDown(e) {
+      dragAllowed = !(e && e.target && e.target.closest('button, a, input, select'));
+    }
+    function onCardDragStart(e, idx) {
+      if (!dragAllowed) { e.preventDefault(); return; }
+      dragCardIdx = idx;
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', String(idx));
+      }
+      e.currentTarget.classList.add('is-dragging');
+    }
+    function onCardDragOver(e, idx) {
+      if (dragCardIdx === -1 || dragCardIdx === idx) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+      e.currentTarget.classList.add('drag-over');
+    }
+    function onCardDragLeave(e) {
+      if (!e.currentTarget.contains(e.relatedTarget)) {
+        e.currentTarget.classList.remove('drag-over');
+      }
+    }
+    function onCardDrop(e, targetIdx) {
+      e.preventDefault();
+      e.currentTarget.classList.remove('drag-over');
+      const from = dragCardIdx;
+      dragCardIdx = -1;
+      dragAllowed = false;
+      if (from !== -1 && from !== targetIdx) reorderUserCard(from, targetIdx);
+    }
+    function onCardDragEnd() {
+      dragCardIdx = -1;
+      dragAllowed = false;
+      document.querySelectorAll('.card.is-dragging, .card.drag-over').forEach(el => el.classList.remove('is-dragging', 'drag-over'));
+    }
 
     function isCompletedPastToday(c) {
       if (!c || !c.completedAt) return false;
@@ -2171,7 +2254,7 @@
     }
 
     function setBookFilter(b) { curBookFilter = b; renderCards(); }
-    function setCardView(v) { curCardView = v; renderCards(); }
+    function setCardView(v) { curCardView = v; if (v !== 'active') reorderMode = false; renderCards(); }
 
     function setBuilderEditUI(isEditing) {
       const hdr = document.querySelector('#view-build h2');
@@ -2388,11 +2471,12 @@
           return isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
         };
 
-        const renderSingleCard = (c, idx, isSampleView, isHistoryMode = false) => {
+        const renderSingleCard = (c, idx, isSampleView, isHistoryMode = false, reorderSlot = null) => {
           const { evals, allHit, anyMiss, isSettled } = getCardOutcome(c);
           const hitCntAll = evals.filter(x => x.hit).length;
           const isOneAway = !isSettled && !anyMiss && evals.length >= 2 && hitCntAll === (evals.length - 1);
           const st = allHit ? 'hit' : (anyMiss ? 'miss' : (isOneAway ? 'one-away' : ''));
+          const isDraggable = Boolean(!isSampleView && !isHistoryMode && reorderSlot && reorderSlot.canDrag);
           const isExpanded = !isHistoryMode || isHistoryCardExpanded(c, idx);
           const rows = isExpanded ? evals.map((e, li) => {
             const legObj = (c.legs && c.legs[li]) || {};
@@ -2419,6 +2503,10 @@
             if (isAdminUser() && customSamples.length > 0) {
               actionBtns = `<button class="pill" style="padding:2px 8px;font-size:11px;margin-right:6px;border-color:rgba(250,204,21,0.5);color:#fde047" onclick="editSampleCard(${idx})">Edit Sample</button><button class="del-btn" style="margin:0" onclick="delSampleCard(${idx})">✕</button>`;
             }
+          } else if (reorderMode && !isHistoryMode && reorderSlot) {
+            actionBtns = `<span style="font-size:11px;font-weight:700;color:#94a3b8;margin-right:6px">#${reorderSlot.pos + 1}</span>
+              <button class="reord-btn" style="margin-right:5px" onclick="stepActiveCard(${idx},-1)" ${reorderSlot.canLeft ? '' : 'disabled'} title="Move earlier">◀</button>
+              <button class="reord-btn" onclick="stepActiveCard(${idx},1)" ${reorderSlot.canRight ? '' : 'disabled'} title="Move later">▶</button>`;
           } else {
             const hedgeBtn = isOneAway ? `<button class="pill" style="padding:2px 8px;font-size:11px;margin-right:5px;border-color:rgba(245,158,11,0.65);color:#fbbf24" onclick="openHedgeModal(${idx})" title="Calculate guaranteed-profit hedge">⚖️ Hedge</button>` : '';
             const imgBtn = `<button class="pill" style="padding:2px 8px;font-size:11px;margin-right:5px;border-color:rgba(74,222,128,0.45);color:#4ade80" onclick="exportCardGraphic(${idx})" title="Save / Share Card Graphic">Share</button>`;
@@ -2434,7 +2522,8 @@
           const shortDt = isHistoryMode ? fmtShortDate(c.settledAt || c.createdAt) : '';
           const dateTag = shortDt ? `<span class="hist-date-tag">${shortDt}</span>` : '';
 
-          const topTag = `<div style="padding:7px 12px;font-size:11.5px;font-weight:800;color:#cbd5e1;background:rgba(14,16,22,0.96);border-bottom:1px solid rgba(255,255,255,0.09);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+          const dragZoneAttrs = isDraggable ? ` onmousedown="onCardDragZoneDown(event)" title="Drag header to reorder"` : '';
+          const topTag = `<div class="${isDraggable ? 'card-drag-zone' : ''}"${dragZoneAttrs} style="padding:7px 12px;font-size:11.5px;font-weight:800;color:#cbd5e1;background:rgba(14,16,22,0.96);border-bottom:1px solid rgba(255,255,255,0.09);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
             <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap"><span class="book-badge ${bookClass(bk)}">${bk}</span>${statusBadge}${dateTag}${(isSampleView || c.isSample) ? '<span class="sample-tag">Live Sample</span>' : ''}</div>
             <div style="display:flex;align-items:center">${actionBtns}</div>
           </div>`;
@@ -2454,7 +2543,10 @@
             return `<div class="card ${st}">${topTag}<div class="card-banner ${allHit ? 'hit' : (anyMiss ? 'miss' : '')}" style="cursor:pointer" onclick="toggleHistoryCard(${idx})"><div>Cost: ${money(parseAmt(c.cost))}</div><div>Payout: ${money(parseAmt(c.payout))}</div></div>${toggleBar}${bodyHtml}</div>`;
           }
 
-          return `<div class="card ${st}">${topTag}<div class="card-banner ${allHit ? 'hit' : (anyMiss ? 'miss' : '')}"><div>Cost: ${money(parseAmt(c.cost))}</div><div>Payout: ${money(parseAmt(c.payout))}</div></div>
+          const cardDragAttrs = isDraggable
+            ? ` draggable="true" data-card-idx="${idx}" ondragstart="onCardDragStart(event,${idx})" ondragover="onCardDragOver(event,${idx})" ondragleave="onCardDragLeave(event)" ondrop="onCardDrop(event,${idx})" ondragend="onCardDragEnd()"`
+            : '';
+          return `<div class="card ${st}${isDraggable ? ' is-draggable' : ''}"${cardDragAttrs}>${topTag}<div class="card-banner ${allHit ? 'hit' : (anyMiss ? 'miss' : '')}${isDraggable ? ' card-drag-zone' : ''}"${dragZoneAttrs}><div>Cost: ${money(parseAmt(c.cost))}</div><div>Payout: ${money(parseAmt(c.payout))}</div></div>
             <div class="hdr-row"><div></div><div>Pick</div><div>Target</div><div>Live</div><div>Need</div></div>${rows}</div>`;
         };
        
@@ -3061,22 +3153,32 @@
             </div>` + playerTeamSection;
           }
         } else {
-          const sortedActive = [...activeList].sort((a, b) => {
-            const oa = getCardOutcome(a), ob = getCardOutcome(b);
-            const aOne = !oa.isSettled && !oa.allHit && !oa.anyMiss && oa.evals.length >= 2 && oa.evals.filter(x => x.hit).length === oa.evals.length - 1 ? 1 : 0;
-            const bOne = !ob.isSettled && !ob.allHit && !ob.anyMiss && ob.evals.length >= 2 && ob.evals.filter(x => x.hit).length === ob.evals.length - 1 ? 1 : 0;
-            const aRank = aOne ? 0 : (oa.isCompleted ? 2 : 1);
-            const bRank = bOne ? 0 : (ob.isCompleted ? 2 : 1);
-            return aRank - bRank;
-          });
+          const getActiveRank = c => {
+            const o = getCardOutcome(c);
+            const isOne = !o.isSettled && !o.allHit && !o.anyMiss && o.evals.length >= 2 && o.evals.filter(x => x.hit).length === o.evals.length - 1;
+            return isOne ? 0 : (o.isCompleted ? 2 : 1);
+          };
+          const sortedActive = [...activeList].sort((a, b) => getActiveRank(a) - getActiveRank(b));
+          visibleActiveSlots = isDemo ? [] : sortedActive.map(c => ({ idx: userCards.indexOf(c), rank: getActiveRank(c) }));
+          if (visibleActiveSlots.length < 2 && reorderMode) reorderMode = false;
           const completedActiveCnt = isDemo ? 0 : activeAll.filter(c => getCardOutcome(c).isCompleted).length;
-          const cardsHtml = sortedActive.map((c, i) => renderSingleCard(c, isDemo ? i : userCards.indexOf(c), isDemo, false)).join('');
+          const cardsHtml = sortedActive.map((c, i) => {
+            const uIdx = isDemo ? i : userCards.indexOf(c);
+            const slot = isDemo ? null : {
+              pos: i,
+              canDrag: visibleActiveSlots.length >= 2,
+              canLeft: i > 0 && visibleActiveSlots[i - 1].rank === visibleActiveSlots[i].rank,
+              canRight: i < visibleActiveSlots.length - 1 && visibleActiveSlots[i + 1].rank === visibleActiveSlots[i].rank
+            };
+            return renderSingleCard(c, uIdx, isDemo, false, slot);
+          }).join('');
           secTitle = isDemo
             ? `<h2>Live Demo Slips <span style="font-size:13px;font-weight:600;color:var(--muted)">(${userCards.length > 0 ? 'Live sample slips — click "My Bet Cards" above for your saved slips' : 'Updates live — click "Upload a Bet Slip" or "+ Build" to track your own'})</span></h2>`
             : `<div class="act-hdr-row">
                 <h2>Active Bet Cards (${activeList.length})</h2>
                 <div class="act-hdr-ctrl">
                   ${completedActiveCnt > 0 ? `<button class="pill" style="padding:5px 11px;font-size:11.5px;border-color:rgba(56,189,248,0.45);color:#38bdf8" onclick="archiveCompletedCards()">Archive Completed (${completedActiveCnt})</button>` : ''}
+                  ${visibleActiveSlots.length >= 2 ? `<button class="pill ${reorderMode ? 'active' : ''}" style="padding:5px 12px;font-size:12px" onclick="toggleReorderMode()" title="Drag card headers on desktop or tap arrows on mobile to rearrange">${reorderMode ? '✓ Done' : '⇅ Reorder'}</button>` : ''}
                   <label class="toggle-wrap" title="When OFF, completed cards stay on Active Cards until you archive them manually or at the end of the day">
                     <input type="checkbox" ${autoArchive ? 'checked' : ''} onchange="toggleAutoArchive(this.checked)">
                     <span class="toggle-track"><span class="toggle-thumb"></span></span>
@@ -4586,7 +4688,7 @@
           document.getElementById('card-cnt').textContent = userCards.length;
           if (curTab === 'scoreboard') renderGames();
           if (curTab === 'stats') renderPlayers();
-          if (curTab === 'cards') renderCards();
+          if (curTab === 'cards' && dragCardIdx === -1) renderCards();
         }
         if (firstLoad) {
           firstLoad = false;
