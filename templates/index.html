@@ -263,16 +263,17 @@
     .sb-top, .sb-foot {
       background: linear-gradient(90deg, #0b152c, #172e63) !important;
       color: #e2e8f0 !important; font-weight: 600 !important;
-      padding: 8px 12px; display: flex; align-items: center;
+      min-height: 36px; box-sizing: border-box; line-height: 1.2;
+      padding: 6px 12px; display: flex; align-items: center;
       justify-content: space-between; font-size: 11.5px; flex-wrap: wrap; gap: 4px 8px;
       text-shadow: none;
     }
     .sb-top { border-bottom: 1px solid var(--border); }
     .sb-foot { border-top: 1px solid var(--border); color: #cbd5e1 !important; }
     .sb-wx {
-      display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px; border-radius: 999px;
+      display: inline-flex; align-items: center; gap: 3px; padding: 1px 7px; border-radius: 999px;
       background: #0f172a; color: #e2e8f0; border: 1px solid rgba(148, 163, 184, 0.35);
-      font-size: 10.5px; font-weight: 800; letter-spacing: 0.01em; white-space: nowrap; text-shadow: none;
+      font-size: 10.5px; font-weight: 800; line-height: 1.3; letter-spacing: 0.01em; white-space: nowrap; text-shadow: none;
     }
     .sb-wx.is-dome { color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.5); }
     .sb-wx.is-alert { background: #451a03; color: #fde047; border: 1px solid rgba(245, 158, 11, 0.7); }
@@ -280,8 +281,8 @@
     .sb-live-tag {
       display: inline-flex; align-items: center; gap: 5px;
       background: #064e3b; color: #a7f3d0; border: 1px solid #10b981;
-      padding: 2px 8px; border-radius: 6px; font-weight: 500;
-      font-size: 11px; letter-spacing: 0.03em; text-shadow: none;
+      padding: 1px 7px; border-radius: 6px; font-weight: 500;
+      font-size: 11px; line-height: 1.3; letter-spacing: 0.03em; text-shadow: none;
     }
     .sb-team {
       position: relative; display: flex; align-items: center;
@@ -621,9 +622,9 @@
     .rg-game-card:hover { border-color: #38bdf8; }
     .rg-game-card.is-live { border-color: #22c55e; }
     .rg-riding-pill {
-      display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px;
+      display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px;
       background: #0f172a; color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.55);
-      font-size: 11px; font-weight: 800; letter-spacing: 0.01em; white-space: nowrap; text-shadow: none;
+      font-size: 11px; font-weight: 800; line-height: 1.3; letter-spacing: 0.01em; white-space: nowrap; text-shadow: none;
     }
     .rg-list { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
     .rg-card {
