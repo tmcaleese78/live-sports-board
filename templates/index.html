@@ -111,22 +111,22 @@
     }
     .nav { max-width: 1440px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 8px; }
     .tab-btn, .pill {
-      background: var(--surface2); color: #a1a9b8;
+      background: var(--surface2); color: #ffffff;
       border: 1px solid rgba(29, 140, 248, 0.45); border-radius: 999px;
       padding: 8px 16px; font-weight: 700; font-size: 13px;
       letter-spacing: 0.2px; cursor: pointer; transition: all .18s ease;
       touch-action: manipulation; white-space: nowrap;
     }
     .tab-btn:hover, .pill:hover {
-      border-color: #38bdf8; color: var(--text); transform: translateY(-1px);
+      border-color: #38bdf8; color: #ffffff; transform: translateY(-1px);
     }
     #p-team-filter {
-      background: var(--surface2); color: #a1a9b8;
+      background: var(--surface2); color: #ffffff;
       border: 1px solid rgba(29, 140, 248, 0.45); border-radius: 999px;
       padding: 8px 14px; font-weight: 600; font-size: 13px;
       letter-spacing: 0.2px; cursor: pointer; transition: all .18s ease;
     }
-    #p-team-filter:hover { border-color: #38bdf8; color: var(--text); }
+    #p-team-filter:hover { border-color: #38bdf8; color: #ffffff; }
     .tab-btn.active {
       background: linear-gradient(135deg, #0066ff, #1d8cf8);
       color: #ffffff; border-color: #60a5fa;
@@ -737,8 +737,8 @@
     .toggle-wrap input:checked + .toggle-track .toggle-thumb {
       transform: translateX(15px); background: #ffffff;
     }
-    .toggle-lbl { font-size: 12px; font-weight: 700; color: #cbd5e1; white-space: nowrap; }
-    .toggle-wrap input:checked ~ .toggle-lbl { color: #f8fafc; }
+    .toggle-lbl { font-size: 12px; font-weight: 700; color: #ffffff; white-space: nowrap; }
+    .toggle-wrap input:checked ~ .toggle-lbl { color: #ffffff; }
     .lp-hero {
       background: radial-gradient(ellipse 85% 75% at 12% 0%, rgba(29, 140, 248, 0.14), transparent 62%),
         linear-gradient(135deg, #151821 0%, #0d0f14 100%);
@@ -2428,7 +2428,7 @@
               : `<button class="btn-upload" style="padding:11px 20px;font-size:14px" onclick="triggerQuickSlipUpload()">📷 Try Free — Upload a Bet Slip</button>
                  ${!currentUser ? `<button class="pill" style="padding:10px 16px;border-color:rgba(29,140,248,0.65);color:#f8fafc" onclick="openAuthModal()">Sign In / Sync Devices</button>` : ''}`
             }
-            <button class="pill" style="padding:10px 15px;color:#cbd5e1" onclick="setTab('build')">+ Build Manually</button>
+            <button class="pill" style="padding:10px 15px;color:#ffffff" onclick="setTab('build')">+ Build Manually</button>
           </div>
         </section>
 
