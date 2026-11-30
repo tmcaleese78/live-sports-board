@@ -1733,7 +1733,8 @@ def _build_slip_prompt(book, has_crop):
             "- Kalshi: COST / Total Cost -> cost; MAX PAYOUT / Payout -> payout (often side-by-side above $ amounts).\n"
             "- Ignore cent prices (62¢), percentages (66%), and contract counts.\n"
             "- Read ALL legs even if the last word is clipped before a % badge (e.g. \"40+ rushing yard 66%\" -> RUSH YDS, 40, Over).\n"
-            "- Yes/No rules: winner Yes -> ml that team (No -> opponent); \"wins by over X.5\" Yes -> spread -X.5 (No -> opponent +X.5); total Yes -> Over (No -> Under); \"N+ stat\" Yes -> Over N (No -> Under N-0.5)."
+            "- Yes/No rules: winner Yes -> ml that team (No -> opponent); \"wins by over X.5\" Yes -> spread -X.5 (No -> opponent +X.5); \"N+ stat\" Yes -> Over N (No -> Under N-0.5).\n"
+            "- Game totals: if text says \"Over X.5\" + Yes -> Over X.5 (No -> Under X.5); if text says \"Under X.5\" + Yes -> Under X.5 (No -> Over X.5); if no Yes/No, use the exact Over/Under shown. Always use full team names in \"game\" (e.g. \"Carolina Panthers @ Tampa Bay Buccaneers\")."
         )
     else:
         book_rules = (
@@ -1743,7 +1744,7 @@ def _build_slip_prompt(book, has_crop):
             "- Ignore duplicate summary header lines, cashout buttons, and live mini-scoreboards."
         )
     return f"""Extract {book} bet slip JSON ONLY (no markdown):
-{{"cost":"20.00","payout":"60.00","legs":[{{"type":"prop","sport":"NFL"|"NBA"|"CFB","player":"Full Name","stat":"CODE","ou":"Over"|"Under","target":24.5}},{{"type":"spread"|"ml","sport":"NFL"|"NBA"|"CFB","team":"Full Team Name","spread":-3.5}},{{"type":"total","sport":"NFL"|"NBA"|"CFB","game":"Away @ Home","ou":"Over"|"Under","total":48.5}}]}}
+{{"cost":"20.00","payout":"60.00","legs":[{{"type":"prop","sport":"NFL"|"NBA"|"CFB","player":"Full Name","stat":"CODE","ou":"Over"|"Under","target":24.5}},{{"type":"spread"|"ml","sport":"NFL"|"NBA"|"CFB","team":"Full Team Name","spread":-3.5}},{{"type":"total","sport":"NFL"|"NBA"|"CFB","game":"Full Away Team @ Full Home Team","ou":"Over"|"Under","total":48.5}}]}}
 Rules:
 - Plain numeric cost/payout (no $ or commas, or "" if absent).
 {book_rules}
