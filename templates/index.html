@@ -628,6 +628,15 @@
     .pace-good { background: rgba(34, 197, 94, 0.2); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.4); }
     .pace-warn { background: rgba(250, 204, 21, 0.16); color: #facc15; border: 1px solid rgba(250, 204, 21, 0.35); }
     .pace-bad { background: rgba(239, 68, 68, 0.18); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.4); }
+    .nba-tag {
+      display: inline-block; margin-left: 5px; padding: 0px 5px; border-radius: 4px;
+      font-size: 9.5px; font-weight: 800; letter-spacing: 0.02em; white-space: nowrap;
+    }
+    .nba-min { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.32); }
+    .nba-foul-warn { background: rgba(245, 158, 11, 0.2); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.5); }
+    .nba-foul-crit { background: rgba(239, 68, 68, 0.22); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.55); }
+    .nba-blowout { background: rgba(249, 115, 22, 0.22); color: #fdba74; border: 1px solid rgba(249, 115, 22, 0.55); }
+    .nba-dnp { background: rgba(220, 38, 38, 0.28); color: #fecaca; border: 1px solid rgba(239, 68, 68, 0.65); }
     .rg-games { display: grid; gap: 12px; align-items: start; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); margin-bottom: 18px; }
     .rg-game-card {
       background: var(--surface); border: 1.5px solid var(--silver-bdr); border-radius: 13px;
@@ -1940,12 +1949,14 @@
         'REC': 'Receptions', 'REC YDS': 'Rec Yds', 'REC TGTS': 'Rec Targets', 'REC TD': 'Rec TD',
         'SCRIM YDS': 'Rush + Rec Yds', 'TD': 'Anytime TD',
         'PTS': 'PTS', 'REB': 'REB', 'AST': 'AST', '3PM': '3PM',
-        'STL': 'STL', 'BLK': 'BLK', 'PRA': 'PRA', 'PR': 'PR', 'PA': 'PA', 'RA': 'RA'
+        'STL': 'STL', 'BLK': 'BLK', 'STL+BLK': 'Stocks', 'TO': 'TO',
+        'MIN': 'MIN', 'PF': 'PF', 'PRA': 'PRA', 'PR': 'PR', 'PA': 'PA', 'RA': 'RA',
+        'FANTASY': 'Fantasy', 'DD': 'Double-Double', 'TD3': 'Triple-Double'
       };
       const statLbl = k => statLabels[k] || k;
 
       const nflAllCols = ['PASS YDS', 'PASS TD', 'PASS ATT', 'COMP', 'RUSH YDS', 'RUSH ATT', 'RUSH TD', 'REC', 'REC YDS', 'REC TGTS', 'REC TD', 'SCRIM YDS', 'TD'];
-      const nbaAllCols = ['PTS', 'REB', 'AST', '3PM', 'STL', 'BLK', 'PRA', 'PR', 'PA', 'RA'];
+      const nbaAllCols = ['MIN', 'PTS', 'REB', 'AST', '3PM', 'STL', 'BLK', 'STL+BLK', 'TO', 'PF', 'PRA', 'PR', 'PA', 'RA', 'FANTASY'];
       const nflColsByCat = {
         ALL: nflAllCols,
         PASS: ['PASS YDS', 'PASS TD', 'PASS ATT', 'COMP', 'RUSH YDS'],
@@ -2173,7 +2184,78 @@
       const gId = (pGame && pGame.id) || '';
       const gTitle = pGame ? `${pGame.away_full || pGame.away} @ ${pGame.home_full || pGame.home}` : '';
       const cur = p && p.stats ? (Number(p.stats[leg.stat]) || 0) : 0, tgt = Number(leg.target) || 0;
-      const isUnder = leg.ou === 'Under', propLbl = `${isUnder ? 'U' : 'O'} ${tgt} ${leg.stat || ''}`.trim();
+      const isUnder = leg.ou === 'Under';
+      const propStatDisp = leg.stat === 'STL+BLK' ? 'Stocks' : (leg.stat === 'FANTASY' ? 'Fantasy' : (leg.stat || ''));
+      const propLbl = `${isUnder ? 'U' : 'O'} ${tgt} ${propStatDisp}`.trim();
+
+      const buildNbaMeta = (hitFlag, missFlag) => {
+        if (effSport !== 'NBA' || !p) return '';
+        const tags = [];
+        if (p.dnp && (p.state === 'in' || p.state === 'post')) {
+          tags.push(`<span class="nba-tag nba-dnp" title="Marked Did Not Play in box score">DNP</span>`);
+          return tags.join('');
+        }
+        if (!pIsLive) return '';
+        const minV = Number(p.min) || (p.stats ? Number(p.stats.MIN) || 0 : 0);
+        if (minV > 0) {
+          let splitTxt = '';
+          if (leg.stat === '3PM' && p.tp) splitTxt = ` · ${p.tp} 3P`;
+          else if (p.fg && ['PTS', 'PRA', 'PR', 'PA', 'FANTASY', 'DD', 'TD3'].includes(leg.stat)) splitTxt = ` · ${p.fg} FG`;
+          const tip = [p.fg ? `${p.fg} FG` : '', p.tp ? `${p.tp} 3PT` : '', p.pf ? `${p.pf} PF` : ''].filter(Boolean).join(' · ');
+          tags.push(`<span class="nba-tag nba-min" title="${escInj(tip || `${minV} minutes played`)}">${Math.round(minV)}m${splitTxt}</span>`);
+        }
+        if (!hitFlag && !missFlag) {
+          const stLow = String(pStatus || '').toLowerCase();
+          const qMatch = stLow.match(/\b([1-4])(?:st|nd|rd|th)\b/);
+          const qNum = /halftime|\bhalf\b/.test(stLow) ? 2 : (/\bot\b/.test(stLow) ? 5 : (qMatch ? parseInt(qMatch[1], 10) : 0));
+          const pfV = Number(p.pf) || (p.stats ? Number(p.stats.PF) || 0 : 0);
+          if (pfV >= 5 || (qNum === 3 && pfV >= 4) || (qNum <= 2 && qNum > 0 && pfV >= 4)) {
+            tags.push(`<span class="nba-tag nba-foul-crit" title="Foul trouble warning — ${pfV} personal fouls">🚨 ${pfV} PF</span>`);
+          } else if ((qNum === 1 && pfV >= 2) || (qNum === 2 && pfV >= 3)) {
+            tags.push(`<span class="nba-tag nba-foul-warn" title="Early foul trouble — ${pfV} personal fouls">⚠️ ${pfV} PF</span>`);
+          }
+          if (pGame) {
+            const margin = Math.abs((Number(pGame.ascore) || 0) - (Number(pGame.hscore) || 0));
+            if ((qNum === 3 && margin >= 22) || (qNum >= 4 && margin >= 18)) {
+              tags.push(`<span class="nba-tag nba-blowout" title="Large score margin — starters may rest late">🚨 Blowout (+${margin})</span>`);
+            }
+          }
+        }
+        return tags.join('');
+      };
+
+      // Special live tracking for NBA Double-Double (DD) & Triple-Double (TD3)
+      if (leg.stat === 'DD' || leg.stat === 'TD3') {
+        const reqCats = leg.stat === 'TD3' ? 3 : 2;
+        const lbl = leg.stat === 'TD3' ? (isUnder ? 'No Triple-Double' : 'Triple-Double') : (isUnder ? 'No Double-Double' : 'Double-Double');
+        const stObj = (p && p.stats) || {};
+        const catEntries = [
+          ['PTS', Number(stObj.PTS) || 0],
+          ['REB', Number(stObj.REB) || 0],
+          ['AST', Number(stObj.AST) || 0],
+          ['STL', Number(stObj.STL) || 0],
+          ['BLK', Number(stObj.BLK) || 0]
+        ].sort((a, b) => b[1] - a[1]);
+        const hitCats = catEntries.filter(([, v]) => v >= 10).length;
+        const achieved = hitCats >= reqCats;
+        const isPost = Boolean((p && p.state === 'post') || (pGame && pGame.state === 'post'));
+        const hit = isUnder ? (!achieved && isPost) : achieved;
+        const miss = isUnder ? achieved : (!achieved && isPost);
+        const topSum = catEntries.slice(0, reqCats).reduce((s, [, v]) => s + Math.min(10, v), 0);
+        const pct = (hit || miss) ? 100 : Math.max(0, Math.min(100, (topSum / (reqCats * 10)) * 100));
+        let needTxt = hit ? 'HIT' : (miss ? 'MISS' : '');
+        if (!needTxt) {
+          if (isUnder) {
+            needTxt = `${reqCats - hitCats} cat left`;
+          } else {
+            const nextCat = catEntries[reqCats - 1];
+            const gap = Math.max(0, 10 - (nextCat ? nextCat[1] : 0));
+            needTxt = nextCat ? `${gap} ${nextCat[0]}` : `${reqCats - hitCats} left`;
+          }
+        }
+        const nbaMetaHtml = buildNbaMeta(hit, miss);
+        return { name: leg.player || 'Unknown Pick', stat: lbl, gained: `${hitCats}/${reqCats}`, needed: needTxt, hit, miss, pct, bg: p ? p.bg : '#1e293b', logo: p ? p.logo : '', statusTxt: pStatus, isLive: pIsLive, sport: effSport, clickType: 'player', clickKey: leg.player || '', paceTxt: '', paceCls: '', nbaMetaHtml, gameId: gId, gameTitle: gTitle, gameObj: pGame, statKey: leg.stat, ou: isUnder ? 'Under' : 'Over' };
+      }
 
       const buildPace = (hitFlag, missFlag) => {
         if (!pIsLive || hitFlag || missFlag || tgt <= 0 || leg.stat === 'TD') return { paceTxt: '', paceCls: '' };
@@ -2196,14 +2278,16 @@
         const pct = (hit || miss) ? 100 : (tgt > 0 ? Math.max(0, Math.min(100, (cur / tgt) * 100)) : 0);
         const underNeed = hit ? 'HIT' : (miss ? 'MISS' : `${cushion >= 0 ? cushion + ' left' : cushion}`);
         const { paceTxt, paceCls } = buildPace(hit, miss);
-        return { name: leg.player || 'Unknown Pick', stat: propLbl, gained: String(cur), needed: underNeed, hit, miss, pct, bg: p ? p.bg : '#1e293b', logo: p ? p.logo : '', statusTxt: pStatus, isLive: pIsLive, sport: effSport, clickType: 'player', clickKey: leg.player || '', paceTxt, paceCls, gameId: gId, gameTitle: gTitle, gameObj: pGame, statKey: leg.stat || '', ou: 'Under' };
+        const nbaMetaHtml = buildNbaMeta(hit, miss);
+        return { name: leg.player || 'Unknown Pick', stat: propLbl, gained: String(cur), needed: underNeed, hit, miss, pct, bg: p ? p.bg : '#1e293b', logo: p ? p.logo : '', statusTxt: pStatus, isLive: pIsLive, sport: effSport, clickType: 'player', clickKey: leg.player || '', paceTxt, paceCls, nbaMetaHtml, gameId: gId, gameTitle: gTitle, gameObj: pGame, statKey: leg.stat || '', ou: 'Under' };
       }
 
       const delta = Math.round((cur - tgt) * 10) / 10, hit = cur >= tgt && tgt > 0, miss = (!hit) && p && p.state === 'post';
       const pct = hit ? 100 : (tgt > 0 ? Math.max(0, Math.min(100, (cur / tgt) * 100)) : 0);
       const overNeed = delta > 0 ? `+${delta}` : (delta === 0 ? '0' : String(Math.abs(delta)));
       const { paceTxt, paceCls } = buildPace(hit, miss);
-      return { name: leg.player || 'Unknown Pick', stat: propLbl, gained: String(cur), needed: overNeed, hit, miss, pct, bg: p ? p.bg : '#1e293b', logo: p ? p.logo : '', statusTxt: pStatus, isLive: pIsLive, sport: effSport, clickType: 'player', clickKey: leg.player || '', paceTxt, paceCls, gameId: gId, gameTitle: gTitle, gameObj: pGame, statKey: leg.stat || '', ou: 'Over' };
+      const nbaMetaHtml = buildNbaMeta(hit, miss);
+      return { name: leg.player || 'Unknown Pick', stat: propLbl, gained: String(cur), needed: overNeed, hit, miss, pct, bg: p ? p.bg : '#1e293b', logo: p ? p.logo : '', statusTxt: pStatus, isLive: pIsLive, sport: effSport, clickType: 'player', clickKey: leg.player || '', paceTxt, paceCls, nbaMetaHtml, gameId: gId, gameTitle: gTitle, gameObj: pGame, statKey: leg.stat || '', ou: 'Over' };
     }
     /* ========================================================================
        4. BET CARD MANAGEMENT, SAMPLE CARDS & RENDERER (renderCards)
@@ -2481,8 +2565,9 @@
           const rows = isExpanded ? evals.map((e, li) => {
             const legObj = (c.legs && c.legs[li]) || {};
             const paceHtml = e.paceTxt ? `<span class="pace-tag ${e.paceCls || 'pace-warn'}">${e.paceTxt}</span>` : '';
-            const stBadge = (e.statusTxt || paceHtml)
-              ? `<div style="font-size:10.5px;font-weight:700;margin-top:2px;color:${e.isLive ? '#4ade80' : '#94a3b8'}">${e.isLive && e.statusTxt ? '● ' : ''}${e.statusTxt || ''}${paceHtml}</div>`
+            const nbaMeta = e.nbaMetaHtml || '';
+            const stBadge = (e.statusTxt || paceHtml || nbaMeta)
+              ? `<div style="font-size:10.5px;font-weight:700;margin-top:2px;color:${e.isLive ? '#4ade80' : '#94a3b8'}">${e.isLive && e.statusTxt ? '● ' : ''}${e.statusTxt || ''}${nbaMeta}${paceHtml}</div>`
               : '';
             const safeSport = String(e.sport || '').replace(/'/g, "\\'");
             const safeType = String(e.clickType || '').replace(/'/g, "\\'");
@@ -2827,11 +2912,12 @@
               }
               const tk = `${e.clickType}:${String(e.name || '').toLowerCase()}`;
               if (!targetMap.has(tk)) {
-                targetMap.set(tk, { name: e.name, bg: e.bg || '#1e293b', logo: e.logo || '', statusTxt: e.statusTxt || '', isLive: e.isLive, sport: e.sport, clickType: e.clickType, clickKey: e.clickKey, totalPay: 0, cardCount: 0, legs: [] });
+                targetMap.set(tk, { name: e.name, bg: e.bg || '#1e293b', logo: e.logo || '', statusTxt: e.statusTxt || '', nbaMetaHtml: e.nbaMetaHtml || '', isLive: e.isLive, sport: e.sport, clickType: e.clickType, clickKey: e.clickKey, totalPay: 0, cardCount: 0, legs: [] });
               }
               const tEntry = targetMap.get(tk);
               if (e.isLive) tEntry.isLive = true;
               if (!tEntry.logo && e.logo) tEntry.logo = e.logo;
+              if (!tEntry.nbaMetaHtml && e.nbaMetaHtml) tEntry.nbaMetaHtml = e.nbaMetaHtml;
               if (!seenTargetsOnCard.has(tk)) { seenTargetsOnCard.add(tk); tEntry.totalPay += pay; tEntry.cardCount++; }
               tEntry.legs.push({ book: bk, pay, stat: e.stat, gained: e.gained, needed: e.needed, hit: e.hit, miss: e.miss, pct: e.pct, paceTxt: e.paceTxt, paceCls: e.paceCls });
             });
@@ -2902,7 +2988,7 @@
                       <div class="rg-logo">${t.logo ? `<img src="${t.logo}" loading="lazy" decoding="async">` : ''}</div>
                       <div style="min-width:0">
                         <div style="font-size:14.5px;font-weight:800;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${t.name}${rgInj}</div>
-                        <div style="font-size:11px;font-weight:700;color:${t.isLive ? '#4ade80' : '#94a3b8'}">${t.isLive ? '● ' : ''}${t.statusTxt || t.sport}</div>
+                        <div style="font-size:11px;font-weight:700;color:${t.isLive ? '#4ade80' : '#94a3b8'}">${t.isLive ? '● ' : ''}${t.statusTxt || t.sport}${t.nbaMetaHtml || ''}</div>
                       </div>
                     </div>
                     <div class="rg-riding">
@@ -3222,8 +3308,9 @@
       const stats = sport === 'NBA'
         ? [
             ['PTS', 'PTS'], ['REB', 'REB'], ['AST', 'AST'], ['3PM', '3PM'],
-            ['STL', 'STL'], ['BLK', 'BLK'], ['PRA', 'PRA'],
-            ['PR', 'PR (Pts+Reb)'], ['PA', 'PA (Pts+Ast)'], ['RA', 'RA (Reb+Ast)']
+            ['STL', 'STL'], ['BLK', 'BLK'], ['STL+BLK', 'Stocks (Stl+Blk)'], ['TO', 'Turnovers (TO)'],
+            ['PRA', 'PRA'], ['PR', 'PR (Pts+Reb)'], ['PA', 'PA (Pts+Ast)'], ['RA', 'RA (Reb+Ast)'],
+            ['FANTASY', 'Fantasy Score'], ['DD', 'Double-Double'], ['TD3', 'Triple-Double']
           ]
         : [
             ['PASS YDS', 'Pass Yds'], ['PASS TD', 'Pass TD'], ['PASS ATT', 'Pass ATT'], ['COMP', 'Pass Comp'],
@@ -3254,7 +3341,8 @@
       if (type === 'prop') {
         const player = document.getElementById('b-player').value.trim();
         const stat = document.getElementById('b-stat').value;
-        const target = parseFloat(document.getElementById('b-target').value);
+        let target = parseFloat(document.getElementById('b-target').value);
+        if (isNaN(target) && (stat === 'DD' || stat === 'TD3' || stat === 'TD')) target = 0.5;
         const ou = document.getElementById('b-prop-ou').value || 'Over';
         if (!player || isNaN(target)) return alert('Enter player and target.');
         draftLegs.push({ type, sport, player, stat, ou, target });
@@ -3355,6 +3443,11 @@
 
     function mapOcrStat(raw) {
       const s = String(raw || '').toLowerCase();
+      if (/triple[-\s]*double|\btd3\b|\btrp\s*dbl\b/.test(s)) return 'TD3';
+      if (/double[-\s]*double|\bdd\b|\bdbl\s*dbl\b/.test(s)) return 'DD';
+      if (/fantasy(?:\s*score|\s*pts|\s*points)?|\bfpts\b/.test(s)) return 'FANTASY';
+      if (/(?:steals?|stl)\s*(?:\+|&|and)\s*(?:blocks?|blk)|(?:blocks?|blk)\s*(?:\+|&|and)\s*(?:steals?|stl)|\bstocks\b/.test(s)) return 'STL+BLK';
+      if (/turnovers?|\bto\b|\btov\b/.test(s)) return 'TO';
       if (/pts\s*\+\s*rebs?\s*\+\s*asts?|points\s*\+\s*rebounds\s*\+\s*assists|\bpra\b/.test(s)) return 'PRA';
       if (/(?:pts|points)\s*\+\s*(?:rebs?|rebounds)|\bpr\b/.test(s)) return 'PR';
       if (/(?:pts|points)\s*\+\s*(?:asts?|assists)|\bpa\b/.test(s)) return 'PA';
@@ -4016,7 +4109,7 @@
         return game.homeFull;
       };
 
-      const nbaStats = new Set(['PTS', 'REB', 'AST', '3PM', 'STL', 'BLK', 'PRA', 'PR', 'PA', 'RA']);
+      const nbaStats = new Set(['PTS', 'REB', 'AST', '3PM', 'STL', 'BLK', 'STL+BLK', 'TO', 'PRA', 'PR', 'PA', 'RA', 'FANTASY', 'DD', 'TD3']);
       const ctx = { text, lines, fullLower, escRx, normName, resolveAlias, allPlayers, allGames, matchPlayerInLine, findGameByTeamHint, resolveTeamSide, stripOdds, nbaStats };
 
       let parsed = { cost: '', payout: '', legs: [] };
@@ -5268,17 +5361,25 @@
       };
 
       if (String(lg || '').toUpperCase() === 'NBA') {
-        const iPts = idxOf('PTS'), iReb = idxOf('REB'), iAst = idxOf('AST'), i3 = idxOf('3PT', '3PM'), iStl = idxOf('STL'), iBlk = idxOf('BLK');
+        const iPts = idxOf('PTS'), iReb = idxOf('REB'), iAst = idxOf('AST'), i3 = idxOf('3PT', '3PM'), iStl = idxOf('STL'), iBlk = idxOf('BLK'), iTo = idxOf('TO');
         if (iPts >= 0) addMetric('PTS', 'PTS', r => numAt(r, iPts));
         if (iReb >= 0) addMetric('REB', 'REB', r => numAt(r, iReb));
         if (iAst >= 0) addMetric('AST', 'AST', r => numAt(r, iAst));
         if (i3 >= 0) addMetric('3PM', '3PM', r => numAt(r, i3));
         if (iStl >= 0) addMetric('STL', 'STL', r => numAt(r, iStl));
         if (iBlk >= 0) addMetric('BLK', 'BLK', r => numAt(r, iBlk));
+        if (iStl >= 0 && iBlk >= 0) addMetric('STL+BLK', 'Stocks', r => numAt(r, iStl) + numAt(r, iBlk));
+        if (iTo >= 0) addMetric('TO', 'TO', r => numAt(r, iTo));
         if (iPts >= 0 && iReb >= 0 && iAst >= 0) addMetric('PRA', 'PRA', r => numAt(r, iPts) + numAt(r, iReb) + numAt(r, iAst));
         if (iPts >= 0 && iReb >= 0) addMetric('PR', 'PR', r => numAt(r, iPts) + numAt(r, iReb));
         if (iPts >= 0 && iAst >= 0) addMetric('PA', 'PA', r => numAt(r, iPts) + numAt(r, iAst));
         if (iReb >= 0 && iAst >= 0) addMetric('RA', 'RA', r => numAt(r, iReb) + numAt(r, iAst));
+        if (iPts >= 0 && iReb >= 0 && iAst >= 0) {
+          addMetric('FANTASY', 'Fantasy', r => Math.round((numAt(r, iPts) + 1.2 * numAt(r, iReb) + 1.5 * numAt(r, iAst) + 3 * (iStl >= 0 ? numAt(r, iStl) : 0) + 3 * (iBlk >= 0 ? numAt(r, iBlk) : 0) - (iTo >= 0 ? numAt(r, iTo) : 0)) * 10) / 10);
+          const count10 = r => [iPts, iReb, iAst, iStl, iBlk].filter(ix => ix >= 0 && numAt(r, ix) >= 10).length;
+          addMetric('DD', 'Double-Double', r => count10(r) >= 2 ? 1 : 0);
+          addMetric('TD3', 'Triple-Double', r => count10(r) >= 3 ? 1 : 0);
+        }
       } else {
         // ESPN NFL gamelogs contain multiple stat groups in order (e.g. WR: REC..YDS..TD then CAR..YDS..TD; RB: CAR..YDS..TD then REC..YDS..TD; QB: CMP..YDS..TD then CAR..YDS..TD)
         const iCmp = idxOf('CMP'), iCA = idxOf('C/ATT'), iAtt = idxOf('ATT');
@@ -5985,8 +6086,9 @@
       const stats = sport === 'NBA'
         ? [
             ['PTS', 'PTS'], ['REB', 'REB'], ['AST', 'AST'], ['3PM', '3PM'],
-            ['STL', 'STL'], ['BLK', 'BLK'], ['PRA', 'PRA'],
-            ['PR', 'PR (Pts+Reb)'], ['PA', 'PA (Pts+Ast)'], ['RA', 'RA (Reb+Ast)']
+            ['STL', 'STL'], ['BLK', 'BLK'], ['STL+BLK', 'Stocks (Stl+Blk)'], ['TO', 'Turnovers (TO)'],
+            ['PRA', 'PRA'], ['PR', 'PR (Pts+Reb)'], ['PA', 'PA (Pts+Ast)'], ['RA', 'RA (Reb+Ast)'],
+            ['FANTASY', 'Fantasy Score'], ['DD', 'Double-Double'], ['TD3', 'Triple-Double']
           ]
         : [
             ['PASS YDS', 'Pass Yds'], ['PASS TD', 'Pass TD'], ['PASS ATT', 'Pass ATT'], ['COMP', 'Pass Comp'],
@@ -6014,7 +6116,8 @@
       if (!pendingQuickProp) return;
       const stat = document.getElementById('qp-stat').value;
       const ou = document.getElementById('qp-ou').value || 'Over';
-      const target = parseFloat(document.getElementById('qp-target').value);
+      let target = parseFloat(document.getElementById('qp-target').value);
+      if (isNaN(target) && (stat === 'DD' || stat === 'TD3' || stat === 'TD')) target = 0.5;
       const dest = document.getElementById('qp-dest').value;
       if (isNaN(target) || target <= 0) return alert('Enter a valid target line.');
       const newLeg = { type: 'prop', sport: pendingQuickProp.sport, player: pendingQuickProp.player, stat, ou, target };

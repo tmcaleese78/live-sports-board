@@ -1035,10 +1035,31 @@ def parse_scoreboard(sport_path, lg_code, fast=False):
                             rec["stats"]["REC TD"] = gv("TD")
                     else:
                         pts, reb, ast = gv("PTS"), gv("REB"), gv("AST")
-                        p3 = str(st[im["3PT"]]).split("-") if ("3PT" in im and im["3PT"] < len(st)) else ["0"]
-                        rec["stats"].update({"PTS": pts, "REB": reb, "AST": ast, "3PM": float(next(iter(p3), 0)),
-                                             "STL": gv("STL"), "BLK": gv("BLK"), "PRA": pts + reb + ast,
-                                             "PR": pts + reb, "PA": pts + ast, "RA": reb + ast})
+                        stl, blk, to_v, pf_v = gv("STL"), gv("BLK"), gv("TO"), gv("PF")
+                        raw_min = str(st[im["MIN"]]) if ("MIN" in im and im["MIN"] < len(st)) else ""
+                        m_num = raw_min.split(":")[0] if ":" in raw_min else raw_min
+                        min_v = float(m_num) if m_num.replace(".", "", 1).isdigit() else 0.0
+                        fg_raw = str(st[im["FG"]]) if ("FG" in im and im["FG"] < len(st)) else ""
+                        p3_raw = str(st[im["3PT"]]) if ("3PT" in im and im["3PT"] < len(st)) else ""
+                        p3 = p3_raw.split("-") if p3_raw else ["0"]
+                        p3m = float(p3[0]) if p3 and p3[0].replace(".", "", 1).isdigit() else 0.0
+                        dbl_cats = sum(1 for v in (pts, reb, ast, stl, blk) if v >= 10)
+                        fpts = round(pts + 1.2 * reb + 1.5 * ast + 3.0 * stl + 3.0 * blk - to_v, 1)
+                        rec["stats"].update({
+                            "MIN": min_v, "PF": pf_v,
+                            "PTS": pts, "REB": reb, "AST": ast, "3PM": p3m,
+                            "STL": stl, "BLK": blk, "STL+BLK": stl + blk, "TO": to_v,
+                            "PRA": pts + reb + ast, "PR": pts + reb, "PA": pts + ast, "RA": reb + ast,
+                            "FANTASY": fpts,
+                            "DD": 1.0 if dbl_cats >= 2 else 0.0,
+                            "TD3": 1.0 if dbl_cats >= 3 else 0.0,
+                        })
+                        rec["min"] = int(round(min_v))
+                        rec["pf"] = int(round(pf_v))
+                        rec["fg"] = fg_raw.replace("-", "/") if "-" in fg_raw else ""
+                        rec["tp"] = p3_raw.replace("-", "/") if "-" in p3_raw else ""
+                        rec["dnp"] = bool(ath.get("didNotPlay"))
+                        rec["starter"] = bool(ath.get("starter"))
         for (ab, nm), d in pmap.items():
             if (ab, nm) in seen_p:
                 continue
@@ -1049,7 +1070,14 @@ def parse_scoreboard(sport_path, lg_code, fast=False):
                 d["stats"]["TD"] = d["stats"].get("RUSH TD", 0.0) + d["stats"].get("REC TD", 0.0)
                 d["stats"]["REC TGTS"] = d["stats"].get("TGTS", 0.0)
             m = team_meta.get(ab, {"bg": "#1e293b", "logo": ""})
-            players.append({"id": d.get("id", ""), "name": nm, "team": ab, "pos": d["pos"], "league": lg_code.upper(), "status": status, "state": state, "bg": m["bg"], "logo": m["logo"], "stats": d["stats"]})
+            p_obj = {"id": d.get("id", ""), "name": nm, "team": ab, "pos": d["pos"], "league": lg_code.upper(), "status": status, "state": state, "bg": m["bg"], "logo": m["logo"], "stats": d["stats"]}
+            if lg_code == "nba":
+                p_obj.update({
+                    "min": d.get("min", 0), "pf": d.get("pf", 0),
+                    "fg": d.get("fg", ""), "tp": d.get("tp", ""),
+                    "dnp": d.get("dnp", False), "starter": d.get("starter", False),
+                })
+            players.append(p_obj)
     for r in rosters:
         ab, m, status, state = r["ab"], r["meta"], r["status"], r["state"]
         for p in r["rlist"]:
@@ -1552,9 +1580,9 @@ def api_admin_overview():
 _VALID_STATS = {
     "PASS YDS", "PASS TD", "PASS ATT", "COMP", "RUSH YDS", "RUSH ATT", "RUSH TD",
     "REC YDS", "REC", "REC TGTS", "REC TD", "SCRIM YDS", "TD",
-    "PTS", "REB", "AST", "3PM", "STL", "BLK", "PRA", "PR", "PA", "RA"
+    "PTS", "REB", "AST", "3PM", "STL", "BLK", "STL+BLK", "TO", "PRA", "PR", "PA", "RA", "FANTASY", "DD", "TD3"
 }
-_NBA_STATS = {"PTS", "REB", "AST", "3PM", "STL", "BLK", "PRA", "PR", "PA", "RA"}
+_NBA_STATS = {"PTS", "REB", "AST", "3PM", "STL", "BLK", "STL+BLK", "TO", "PRA", "PR", "PA", "RA", "FANTASY", "DD", "TD3"}
 
 
 def _clean_money_str(val):
@@ -1584,6 +1612,16 @@ def _normalize_stat(raw):
     if up in _VALID_STATS:
         return up
     s = up.lower()
+    if re.search(r"triple[-\s]*double|\btd3\b|\btrp\s*dbl\b", s):
+        return "TD3"
+    if re.search(r"double[-\s]*double|\bdd\b|\bdbl\s*dbl\b", s):
+        return "DD"
+    if re.search(r"fantasy(?:\s*score|\s*pts|\s*points)?|\bfpts\b", s):
+        return "FANTASY"
+    if re.search(r"(?:steals?|stl)\s*(?:\+|&|and)\s*(?:blocks?|blk)|(?:blocks?|blk)\s*(?:\+|&|and)\s*(?:steals?|stl)|\bstocks\b", s):
+        return "STL+BLK"
+    if re.search(r"turnovers?|\bto\b|\btov\b", s):
+        return "TO"
     if re.search(r"pts\s*\+\s*rebs?\s*\+\s*asts?|points\s*\+\s*rebounds\s*\+\s*assists|\bpra\b", s):
         return "PRA"
     if re.search(r"(?:pts|points)\s*\+\s*(?:rebs?|rebounds)|\bpr\b", s):
@@ -1669,7 +1707,7 @@ def _normalize_parsed_slip(parsed):
             ou_raw = str(item.get("ou") or "Over").strip().lower()
             ou = "Under" if re.search(r"under|less|lower|down|^u$", ou_raw) else "Over"
             target = _parse_float_opt(item.get("target"))
-            if stat == "TD" and (target is None or target <= 0):
+            if stat in ("TD", "DD", "TD3") and (target is None or target <= 0):
                 target = 0.5
             if target is None or target <= 0 or target >= 700:
                 continue
@@ -1748,7 +1786,7 @@ def _build_slip_prompt(book, has_crop):
 Rules:
 - Plain numeric cost/payout (no $ or commas, or "" if absent).
 {book_rules}
-- Exact stat codes: NFL: PASS YDS, PASS TD, PASS ATT, COMP, RUSH YDS, RUSH ATT, RUSH TD, REC YDS, REC, REC TGTS, REC TD, SCRIM YDS, TD. NBA: PTS, REB, AST, 3PM, STL, BLK, PRA, PR, PA, RA.
+- Exact stat codes: NFL: PASS YDS, PASS TD, PASS ATT, COMP, RUSH YDS, RUSH ATT, RUSH TD, REC YDS, REC, REC TGTS, REC TD, SCRIM YDS, TD. NBA: PTS, REB, AST, 3PM, STL, BLK, STL+BLK (Stocks), TO (Turnovers), PRA, PR, PA, RA, FANTASY (Fantasy Score), DD (Double-Double -> target 0.5), TD3 (Triple-Double -> target 0.5).
 - List James Cook as "James Cook III". Do not duplicate legs."""
 
 
