@@ -260,18 +260,19 @@
     .bk-mgm { background: rgba(217, 179, 108, 0.22); color: #fcd34d; border-color: rgba(217, 179, 108, 0.55); }
     .bk-czr { background: rgba(16, 185, 129, 0.2); color: #34d399; border-color: rgba(16, 185, 129, 0.5); }
     .sb-card { cursor: pointer; }
-    .sb-card.is-live { border: 1.5px solid #22c55e; }
     .sb-top, .sb-foot {
-      background: linear-gradient(180deg, #f8fafc 0%, #e2e8f0 35%, #cbd5e1 70%, #94a3b8 100%) !important;
-      color: #020617 !important; font-weight: 600 !important;
+      background: linear-gradient(90deg, #0b152c, #172e63) !important;
+      color: #e2e8f0 !important; font-weight: 600 !important;
       padding: 8px 12px; display: flex; align-items: center;
       justify-content: space-between; font-size: 11.5px; flex-wrap: wrap; gap: 4px 8px;
-      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
+      text-shadow: none;
     }
+    .sb-top { border-bottom: 1px solid var(--border); }
+    .sb-foot { border-top: 1px solid var(--border); color: #cbd5e1 !important; }
     .sb-wx {
       display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px; border-radius: 999px;
-      background: #0f172a; color: #e2e8f0; font-size: 10.5px; font-weight: 800;
-      letter-spacing: 0.01em; white-space: nowrap; text-shadow: none;
+      background: #0f172a; color: #e2e8f0; border: 1px solid rgba(148, 163, 184, 0.35);
+      font-size: 10.5px; font-weight: 800; letter-spacing: 0.01em; white-space: nowrap; text-shadow: none;
     }
     .sb-wx.is-dome { color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.5); }
     .sb-wx.is-alert { background: #451a03; color: #fde047; border: 1px solid rgba(245, 158, 11, 0.7); }
