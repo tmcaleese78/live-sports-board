@@ -302,6 +302,44 @@
     .sb-left img { width: 30px; height: 30px; object-fit: contain; flex-shrink: 0; }
     .sb-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
     .sb-rec { font-size: 12px; font-weight: 600; color: var(--muted); margin-left: 5px; }
+    .sb-b2b {
+      display: inline-block; margin-left: 6px; padding: 1px 5px; border-radius: 4px;
+      font-size: 9.5px; font-weight: 800; letter-spacing: 0.03em; vertical-align: 1px;
+      background: rgba(245, 158, 11, 0.22); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.55);
+      flex-shrink: 0;
+    }
+    .pc-env-box {
+      background: rgba(18, 20, 26, 0.92); border: 1px solid rgba(29, 140, 248, 0.42);
+      border-radius: 12px; padding: 10px 12px; margin-bottom: 12px;
+      display: flex; flex-direction: column; gap: 7px;
+    }
+    .pc-env-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .pc-env-pills { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .pc-env-pill {
+      display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px;
+      font-size: 11px; font-weight: 800; background: var(--surface2); color: #e2e8f0;
+      border: 1px solid rgba(29, 140, 248, 0.45); white-space: nowrap;
+    }
+    .pc-env-pill.is-warn { background: rgba(245, 158, 11, 0.18); color: #fbbf24; border-color: rgba(245, 158, 11, 0.55); }
+    .pc-env-pill.is-good { background: rgba(34, 197, 94, 0.16); color: #4ade80; border-color: rgba(34, 197, 94, 0.45); }
+    .pc-env-pill.is-bad { background: rgba(239, 68, 68, 0.18); color: #fca5a5; border-color: rgba(239, 68, 68, 0.5); }
+    .pc-tm-inj-chip {
+      display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px;
+      font-size: 11px; font-weight: 700; color: #f8fafc; background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(248, 113, 113, 0.4); cursor: pointer; transition: border-color 0.14s ease;
+    }
+    .pc-tm-inj-chip:hover { border-color: #f87171; }
+    .hr-splits {
+      display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 6px;
+    }
+    .hr-split-pill {
+      flex: 1 1 160px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 6px 10px; border-radius: 9px; background: rgba(18, 20, 26, 0.85);
+      border: 1px solid rgba(29, 140, 248, 0.28); font-size: 11.5px; font-weight: 700;
+    }
+    .hr-split-pill.is-tonight {
+      border-color: #38bdf8; background: rgba(29, 140, 248, 0.14);
+    }
     .sb-rank { color: #facc15; font-size: 12.5px; font-weight: 900; margin-right: 4px; letter-spacing: 0.02em; }
     .cfb-hdr-row {
       display: flex; align-items: center; justify-content: space-between; gap: 10px;
@@ -1843,11 +1881,11 @@
           return `<div class="sb-card ${isLive ? 'is-live' : ''}" style="cursor:pointer" onclick="openBox('${lg}','${g.id}','${gameLbl}')">
             <div class="sb-top"><span class="sb-badge">${stLabel}</span><span>${g.tv || g.league}</span></div>
             <div class="sb-team" style="--tm-clr:${g.bg0}">
-              <div class="sb-left">${g.lg0 ? `<img src="${g.lg0}" loading="lazy" decoding="async">` : ''}<span class="sb-name">${aRankHtml}${awayDisp}${g.arec ? `<span class="sb-rec">(${g.arec})</span>` : ''}</span>${g.aposs ? '<span class="sb-poss" title="Possession"></span>' : ''}</div>
+              <div class="sb-left">${g.lg0 ? `<img src="${g.lg0}" loading="lazy" decoding="async">` : ''}<span class="sb-name">${aRankHtml}${awayDisp}${g.arec ? `<span class="sb-rec">(${g.arec})</span>` : ''}${g.ab2b ? '<span class="sb-b2b" title="Back-to-back (2nd game in 2 nights)">B2B</span>' : ''}</span>${g.aposs ? '<span class="sb-poss" title="Possession"></span>' : ''}</div>
               <div class="sb-right"><span class="sb-score">${g.state === 'pre' ? '—' : g.ascore}</span></div>
             </div>
             <div class="sb-team" style="--tm-clr:${g.bg1}">
-              <div class="sb-left">${g.lg1 ? `<img src="${g.lg1}" loading="lazy" decoding="async">` : ''}<span class="sb-name">${hRankHtml}${homeDisp}${g.hrec ? `<span class="sb-rec">(${g.hrec})</span>` : ''}</span>${g.hposs ? '<span class="sb-poss" title="Possession"></span>' : ''}</div>
+              <div class="sb-left">${g.lg1 ? `<img src="${g.lg1}" loading="lazy" decoding="async">` : ''}<span class="sb-name">${hRankHtml}${homeDisp}${g.hrec ? `<span class="sb-rec">(${g.hrec})</span>` : ''}${g.hb2b ? '<span class="sb-b2b" title="Back-to-back (2nd game in 2 nights)">B2B</span>' : ''}</span>${g.hposs ? '<span class="sb-poss" title="Possession"></span>' : ''}</div>
               <div class="sb-right"><span class="sb-score">${g.state === 'pre' ? '—' : g.hscore}</span></div>
             </div>
             ${footHtml}
@@ -2941,11 +2979,11 @@
                   return `<div class="sb-card ${isLive ? 'is-live' : ''}" ${clickAttr}>
                     <div class="sb-top"><span class="sb-badge">${stLabel}</span><span class="rg-riding-pill">${money(gm.totalPay)} riding</span></div>
                     <div class="sb-team" style="--tm-clr:${g.bg0}">
-                      <div class="sb-left">${g.lg0 ? `<img src="${g.lg0}" loading="lazy" decoding="async">` : ''}<span class="sb-name">${aRankHtml}${awayDisp}${g.arec ? `<span class="sb-rec">(${g.arec})</span>` : ''}</span>${g.aposs ? '<span class="sb-poss" title="Possession"></span>' : ''}</div>
+                      <div class="sb-left">${g.lg0 ? `<img src="${g.lg0}" loading="lazy" decoding="async">` : ''}<span class="sb-name">${aRankHtml}${awayDisp}${g.arec ? `<span class="sb-rec">(${g.arec})</span>` : ''}${g.ab2b ? '<span class="sb-b2b" title="Back-to-back (2nd game in 2 nights)">B2B</span>' : ''}</span>${g.aposs ? '<span class="sb-poss" title="Possession"></span>' : ''}</div>
                       <div class="sb-right"><span class="sb-score">${g.ascore}</span></div>
                     </div>
                     <div class="sb-team" style="--tm-clr:${g.bg1}">
-                      <div class="sb-left">${g.lg1 ? `<img src="${g.lg1}" loading="lazy" decoding="async">` : ''}<span class="sb-name">${hRankHtml}${homeDisp}${g.hrec ? `<span class="sb-rec">(${g.hrec})</span>` : ''}</span>${g.hposs ? '<span class="sb-poss" title="Possession"></span>' : ''}</div>
+                      <div class="sb-left">${g.lg1 ? `<img src="${g.lg1}" loading="lazy" decoding="async">` : ''}<span class="sb-name">${hRankHtml}${homeDisp}${g.hrec ? `<span class="sb-rec">(${g.hrec})</span>` : ''}${g.hb2b ? '<span class="sb-b2b" title="Back-to-back (2nd game in 2 nights)">B2B</span>' : ''}</span>${g.hposs ? '<span class="sb-poss" title="Possession"></span>' : ''}</div>
                       <div class="sb-right"><span class="sb-score">${g.hscore}</span></div>
                     </div>
                     <div class="sb-foot"><span>${gm.legCount} active leg${gm.legCount === 1 ? '' : 's'} across ${gm.cardCount} slip${gm.cardCount === 1 ? '' : 's'}</span><span>${g.tv || g.league || gm.sport}</span></div>
@@ -5353,7 +5391,7 @@
       const seenKeys = new Set();
       const addMetric = (key, label, fn) => {
         if (seenKeys.has(key)) return;
-        const vals = games.map(g => ({ opp: g.opp || g.date || '', date: g.date || '', val: fn(g.stats || []) }));
+        const vals = games.map(g => ({ opp: g.opp || g.date || '', atVs: String(g.atVs || 'vs').trim(), date: g.date || '', val: fn(g.stats || []) }));
         if (vals.some(x => x.val !== 0)) {
           seenKeys.add(key);
           metrics.push({ key, label, vals });
@@ -5488,12 +5526,30 @@
         </div>`;
       }).join('');
 
+      const homeVals = vals.filter(x => x.atVs !== '@');
+      const awayVals = vals.filter(x => x.atVs === '@');
+      const fmtSplit = (arr, lbl, isTonight) => {
+        if (!arr.length) return '';
+        const hCnt = arr.filter(x => isClear(x.val)).length;
+        const pct = Math.round((hCnt / arr.length) * 100);
+        const avg = (arr.reduce((a, b) => a + b.val, 0) / arr.length).toFixed(1);
+        const clr = pct >= 60 ? '#4ade80' : (pct >= 40 ? '#facc15' : '#f87171');
+        return `<div class="hr-split-pill ${isTonight ? 'is-tonight' : ''}">
+          <span style="color:#cbd5e1">${lbl}${isTonight ? ' <span style="color:#38bdf8;font-size:10px;font-weight:900">• TONIGHT</span>' : ''}</span>
+          <span><span style="color:${clr}">${hCnt}/${arr.length} (${pct}%)</span> <span style="color:#94a3b8">· ${avg} avg</span></span>
+        </div>`;
+      };
+      const splitsHtml = (homeVals.length || awayVals.length)
+        ? `<div class="hr-splits">${fmtSplit(homeVals, 'Home', st.tonightLoc === 'home')}${fmtSplit(awayVals, 'Away', st.tonightLoc === 'away')}</div>`
+        : '';
+
       outEl.innerHTML = `<div class="hr-kpis">
         <div class="hr-kpi"><div class="pc-stat-lbl">L${vals.length} Hit Rate</div><div class="pc-stat-val" style="color:${p10 >= 60 ? '#4ade80' : (p10 >= 40 ? '#facc15' : '#f87171')}">${h10}/${vals.length} (${p10}%)</div></div>
         <div class="hr-kpi"><div class="pc-stat-lbl">L${l5.length} Hit Rate</div><div class="pc-stat-val" style="color:${p5 >= 60 ? '#4ade80' : (p5 >= 40 ? '#facc15' : '#f87171')}">${h5}/${l5.length} (${p5}%)</div></div>
         <div class="hr-kpi"><div class="pc-stat-lbl">L${vals.length} Avg</div><div class="pc-stat-val" style="color:#38bdf8">${avg10.toFixed(1)}</div></div>
         <div class="hr-kpi"><div class="pc-stat-lbl">L${l5.length} Avg</div><div class="pc-stat-val" style="color:#cbd5e1">${avg5.toFixed(1)}</div></div>
       </div>
+      ${splitsHtml}
       <div style="font-size:11px;color:#94a3b8;font-weight:700">Oldest → Most Recent (${ou} ${line} ${metric.label})</div>
       <div class="hr-bars">${barsHtml}</div>`;
     }
@@ -5548,6 +5604,93 @@
           </div>`;
         }
 
+        // Game Environment Banner, NBA Minutes Trend & Teammate Injury Boost
+        const lgUp = String(lg || '').toUpperCase();
+        const lgGames = (liveData.games && liveData.games[lgUp]) || [];
+        const pAbbrU = String(d.abbr || '').trim().toUpperCase();
+        const pTeamL = String(d.team || '').trim().toLowerCase();
+        const pGame = lgGames.find(x =>
+          (pAbbrU && (String(x.away || '').toUpperCase() === pAbbrU || String(x.home || '').toUpperCase() === pAbbrU))
+          || (pTeamL && (String(x.away_full || '').toLowerCase() === pTeamL || String(x.home_full || '').toLowerCase() === pTeamL))
+        );
+        let tonightLoc = '';
+        const envRows = [];
+        if (pGame) {
+          const isHome = (pAbbrU && String(pGame.home || '').toUpperCase() === pAbbrU)
+            || (pTeamL && String(pGame.home_full || '').toLowerCase() === pTeamL);
+          tonightLoc = isHome ? 'home' : 'away';
+          const oppName = isHome ? (pGame.away_full || pGame.away) : (pGame.home_full || pGame.home);
+          const teamB2b = isHome ? Boolean(pGame.hb2b) : Boolean(pGame.ab2b);
+          const oppB2b = isHome ? Boolean(pGame.ab2b) : Boolean(pGame.hb2b);
+          const oddsStr = String(pGame.odds || '');
+          const ouM = oddsStr.match(/O\/U\s*([0-9.]+)/i);
+          const spPart = oddsStr.split('|').at(0).trim();
+          const spMatch = spPart.match(/^([A-Z0-9]+)\s*([+-]?\d+(?:\.\d+)?)$/i);
+          const spAbs = spMatch ? Math.abs(parseFloat(spMatch[2])) : 0;
+          const pills = [];
+          if (ouM) pills.push(`<span class="pc-env-pill">O/U ${ouM[1]}</span>`);
+          if (spMatch) pills.push(`<span class="pc-env-pill">Spread ${spPart}</span>`);
+          if (lgUp === 'NBA' && spAbs >= 11.5) pills.push(`<span class="pc-env-pill is-warn" title="Double-digit spread — higher blowout / starter rest risk">⚠️ Blowout Risk</span>`);
+          if (teamB2b) pills.push(`<span class="pc-env-pill is-warn" title="Team played yesterday (0 days rest)">⚡ Team B2B</span>`);
+          if (oppB2b) pills.push(`<span class="pc-env-pill is-good" title="Opponent played yesterday (0 days rest)">💤 Opp B2B</span>`);
+          if (pGame.wx && pGame.wx.text) pills.push(`<span class="pc-env-pill${pGame.wx.alert ? ' is-warn' : ''}">${pGame.wx.icon || ''} ${escInj(pGame.wx.text)}</span>`);
+          envRows.push(`<div class="pc-env-row">
+            <div style="font-size:12.5px;font-weight:800;color:#f8fafc">${isHome ? 'vs' : '@'} ${escInj(oppName)} <span style="color:${pGame.state === 'in' ? '#4ade80' : '#94a3b8'};font-weight:700;margin-left:5px">${pGame.state === 'in' ? '● ' : ''}${escInj(pGame.status || '')}</span></div>
+            ${pills.length ? `<div class="pc-env-pills">${pills.join('')}</div>` : ''}
+          </div>`);
+        }
+
+        // NBA Minutes Trend (L5 vs L10 from gamelog MIN column)
+        if (lgUp === 'NBA' && d.gamelog && Array.isArray(d.gamelog.games) && d.gamelog.games.length >= 2) {
+          const gLbls = (d.gamelog.labels || []).map(x => String(x || '').toUpperCase());
+          const iMin = gLbls.indexOf('MIN');
+          if (iMin >= 0) {
+            const mins = d.gamelog.games.map(g => {
+              const raw = String((g.stats || [])[iMin] ?? '');
+              const v = parseFloat(raw.includes(':') ? raw.split(':')[0] : raw);
+              return Number.isFinite(v) ? v : null;
+            }).filter(v => v !== null && v > 0);
+            if (mins.length >= 2) {
+              const m10 = mins.reduce((a, b) => a + b, 0) / mins.length;
+              const m5Arr = mins.slice(0, Math.min(5, mins.length));
+              const m5 = m5Arr.reduce((a, b) => a + b, 0) / m5Arr.length;
+              const diff = Math.round((m5 - m10) * 10) / 10;
+              const trendPill = diff >= 1.5
+                ? `<span class="pc-env-pill is-good">+${diff.toFixed(1)}m ↑</span>`
+                : (diff <= -1.5 ? `<span class="pc-env-pill is-bad">${diff.toFixed(1)}m ↓</span>` : `<span class="pc-env-pill">Steady</span>`);
+              envRows.push(`<div class="pc-env-row">
+                <div style="font-size:12px;font-weight:700;color:#cbd5e1">⏱ Minutes Trend: <strong style="color:#f8fafc">L${m5Arr.length} ${m5.toFixed(1)}m</strong> <span style="color:#94a3b8">vs L${mins.length} ${m10.toFixed(1)}m</span></div>
+                ${trendPill}
+              </div>`);
+            }
+          }
+        }
+
+        // Teammate Injury Callout (spot usage boosts when key teammates are OUT/Q)
+        let tmInjs = Array.isArray(d.team_injuries) ? d.team_injuries : [];
+        if (!tmInjs.length && liveData.injuries && Array.isArray(liveData.injuries[lgUp]) && (pAbbrU || pTeamL)) {
+          const selfNameL = String(d.name || name || '').trim().toLowerCase();
+          tmInjs = liveData.injuries[lgUp].filter(x =>
+            x && ['OUT', 'IR', 'D', 'Q', 'DTD'].includes(x.code)
+            && String(x.name || '').trim().toLowerCase() !== selfNameL
+            && ((pAbbrU && String(x.abbr || x.team || '').toUpperCase() === pAbbrU) || (pTeamL && String(x.team_full || x.team || '').toLowerCase() === pTeamL))
+          ).slice(0, 8);
+        }
+        if (tmInjs.length) {
+          const chips = tmInjs.map(ti => {
+            const safeTmName = escInj(String(ti.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+            const clickTm = ti.id ? `onclick="openPlayerCard('${lgUp}','${escInj(ti.id)}','${safeTmName}')"` : '';
+            return `<span class="pc-tm-inj-chip" ${clickTm} title="${escInj((ti.status || '') + (ti.type ? ' • ' + ti.type : ''))}">${escInj(ti.name)} ${injBadgeHtml(ti)}</span>`;
+          }).join('');
+          envRows.push(`<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding-top:4px;border-top:1px solid rgba(255,255,255,0.08)">
+            <span style="font-size:11px;font-weight:800;color:#fca5a5;white-space:nowrap">Teammates on Injury Report:</span>
+            ${chips}
+          </div>`);
+        }
+        if (envRows.length) {
+          html += `<div class="pc-env-box">${envRows.join('')}</div>`;
+        }
+
         if (d.season && d.season.length) {
           html += `<div style="font-size:12px;font-weight:800;color:var(--muted);text-transform:uppercase;margin-bottom:8px">Season Averages / Totals</div>` +
             `<div class="pc-stat-grid">` +
@@ -5557,7 +5700,7 @@
 
         const metrics = extractGamelogMetrics(lg, d.gamelog, d.pos);
         if (metrics.length) {
-          _activeHitRateState = { lg, metrics };
+          _activeHitRateState = { lg, metrics, tonightLoc };
           const prefStat = prefill && prefill.stat && metrics.find(m => m.key === prefill.stat) ? prefill.stat : metrics[0].key;
           const initM = metrics.find(m => m.key === prefStat) || metrics[0];
           const initAvg = initM.vals.reduce((a, b) => a + b.val, 0) / Math.max(1, initM.vals.length);

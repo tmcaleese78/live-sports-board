@@ -7,7 +7,7 @@ import time
 import hashlib
 import smtplib
 import threading
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse
 from email.message import EmailMessage
 from concurrent.futures import ThreadPoolExecutor
@@ -827,11 +827,39 @@ def _extract_rank(comp_obj):
     except Exception:
         return 0
 
+_NBA_B2B_CACHE = {"date": "", "ts": 0.0, "teams": set()}
+
+
+def _get_nba_b2b_teams():
+    # NBA schedules align with US Eastern date; check yesterday's scoreboard (cached 2h)
+    now_et = datetime.now(timezone.utc) - timedelta(hours=5)
+    yday_str = (now_et - timedelta(days=1)).strftime("%Y%m%d")
+    now_ts = time.time()
+    if _NBA_B2B_CACHE["date"] == yday_str and (now_ts - _NBA_B2B_CACHE["ts"]) < 7200:
+        return _NBA_B2B_CACHE["teams"]
+    teams = set()
+    try:
+        sb = fetch_json(f"https://{HOST}/apis/site/v2/sports/basketball/nba/scoreboard?dates={yday_str}", timeout=5)
+        for ev in sb.get("events", list()):
+            for comp in ev.get("competitions", list()):
+                for c in comp.get("competitors", list()):
+                    ab = (c.get("team", {}) or {}).get("abbreviation", "")
+                    if ab:
+                        teams.add(ab)
+    except Exception:
+        pass
+    _NBA_B2B_CACHE["date"] = yday_str
+    _NBA_B2B_CACHE["ts"] = now_ts
+    _NBA_B2B_CACHE["teams"] = teams
+    return teams
+
+
 def parse_scoreboard(sport_path, lg_code, fast=False):
     sb_url = f"https://{HOST}/apis/site/v2/sports/{sport_path}/scoreboard"
     if lg_code == "cfb":
         sb_url += "?groups=80&limit=200"
     sb = fetch_json(sb_url, timeout=6)
+    b2b_teams = _get_nba_b2b_teams() if lg_code == "nba" else set()
     events = list(sb.get("events", list()))
     if lg_code == "nfl" and events and all(
         ev.get("status", {}).get("type", {}).get("state") == "post" for ev in events
@@ -940,6 +968,8 @@ def parse_scoreboard(sport_path, lg_code, fast=False):
             "tv": tv, "odds": odds_txt, "wx": wx_obj, "_wx_key": wx_job_key, "confs": confs,
             "away": a_name, "away_full": a_full, "arank": a_rank, "arec": a_rec, "ascore": str(away.get("score", "0")), "aposs": (poss_id == str(away.get("id", "")) and state == "in"),
             "home": h_name, "home_full": h_full, "hrank": h_rank, "hrec": h_rec, "hscore": str(home.get("score", "0")), "hposs": (poss_id == str(home.get("id", "")) and state == "in"),
+            "ab2b": (a_name in b2b_teams) if lg_code == "nba" else False,
+            "hb2b": (h_name in b2b_teams) if lg_code == "nba" else False,
             "bg0": bg0, "fg0": "#ffffff", "lg0": lg0,
             "bg1": bg1, "fg1": "#ffffff", "lg1": lg1
         })
@@ -1274,7 +1304,7 @@ def api_player(lg, pid):
     sp = paths.get(lg.lower())
     if not sp or not pid:
         return jsonify({"error": "Invalid player"}), 400
-    ck = f"v5:{lg.lower()}:{pid}"
+    ck = f"v6:{lg.lower()}:{pid}"
     now = time.time()
     if ck in _PLAYER_CACHE and (now - _PLAYER_CACHE[ck]["ts"]) < 900:
         return jsonify(_PLAYER_CACHE[ck]["data"])
@@ -1329,7 +1359,24 @@ def api_player(lg, pid):
 
     inj_list = get_injuries_payload().get(lg.upper(), [])
     ath_name_l = str(ath.get("displayName", "")).strip().lower()
+    tm_abbr_u = str(tm.get("abbreviation", "")).strip().upper()
+    tm_name_l = str(tm.get("displayName", "")).strip().lower()
     p_inj = next((x for x in inj_list if (pid and x.get("id") == str(pid)) or (ath_name_l and x.get("name", "").lower() == ath_name_l)), None)
+    _sev_ord = {"OUT": 0, "IR": 1, "D": 2, "Q": 3, "DTD": 4}
+    team_injs = [
+        {
+            "id": x.get("id", ""), "name": x.get("name", ""), "pos": x.get("pos", ""),
+            "code": x.get("code", ""), "status": x.get("status", ""), "type": x.get("type", "")
+        }
+        for x in inj_list
+        if x is not p_inj
+        and x.get("code") in _sev_ord
+        and (
+            (tm_abbr_u and str(x.get("abbr") or x.get("team") or "").strip().upper() == tm_abbr_u)
+            or (tm_name_l and str(x.get("team_full") or x.get("team") or "").strip().lower() == tm_name_l)
+        )
+    ]
+    team_injs.sort(key=lambda x: (_sev_ord.get(x["code"], 9), x["name"]))
 
     payload = {
         "id": pid,
@@ -1342,6 +1389,7 @@ def api_player(lg, pid):
         "bg": clean_hex(tm.get("color"), "#1e293b"),
         "logo": next((x.get("href", "") for x in tm.get("logos", [])), ""),
         "injury": p_inj,
+        "team_injuries": team_injs[:8],
         "season": season_stats,
         "gamelog": {"labels": gl_labels, "games": games_log[:10]}
     }
