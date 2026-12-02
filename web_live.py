@@ -12,20 +12,29 @@ from urllib.parse import urlparse
 from email.message import EmailMessage
 from concurrent.futures import ThreadPoolExecutor
 import requests
+from requests.adapters import HTTPAdapter
 from flask import Flask, jsonify, redirect, render_template, request, send_from_directory
 
 app = Flask(__name__)
 app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 604800
 _ESPN_SESSION = requests.Session()
-_ESPN_SESSION.headers.update({"User-Agent": "Mozilla/5.0"})
-HOST = "site." + "api." + "espn." + "com"
+_ESPN_ADAPTER = HTTPAdapter(pool_connections=32, pool_maxsize=48)
+_ESPN_SESSION.mount("https://", _ESPN_ADAPTER)
+_ESPN_SESSION.mount("http://", _ESPN_ADAPTER)
+_ESPN_SESSION.headers.update({
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Accept": "application/json, text/plain, */*",
+    "Accept-Language": "en-US,en;q=0.9",
+})
+WEB_HOST = "site.web." + "api." + "espn." + "com"
+ALT_HOST = "site." + "api." + "espn." + "com"
+HOST = WEB_HOST
 _CACHE = {"ts": 0.0, "data": None}
 _ROSTER_CACHE = {}
 _TEAMS_CACHE = {}
 _PLAYER_CACHE = {}
 _SEASON_CACHE = {}
 _PROJ_CACHE = {}
-WEB_HOST = "site.web." + "api." + "espn." + "com"
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://decjgnolcxnndpicztun.supabase.co").strip().rstrip("/")
 SUPABASE_ANON_KEY = os.environ.get("SUPABASE_ANON_KEY", "sb_publishable_3c6v1nK9dALLIork-YqBWg_hK7Vi_jh").strip()
 
@@ -587,10 +596,21 @@ def optimize_response(resp):
     return resp
 
 def fetch_json(url, timeout=6):
-    try:
-        return _ESPN_SESSION.get(url, timeout=timeout).json()
-    except Exception:
-        return {}
+    urls = [url]
+    if WEB_HOST in url:
+        urls.append(url.replace(WEB_HOST, ALT_HOST, 1))
+    elif ALT_HOST in url:
+        urls.append(url.replace(ALT_HOST, WEB_HOST, 1))
+    for u in urls:
+        try:
+            r = _ESPN_SESSION.get(u, timeout=timeout)
+            if r.ok:
+                data = r.json()
+                if isinstance(data, dict) and data:
+                    return data
+        except Exception:
+            continue
+    return {}
 
 def clean_hex(val, fallback):
     s = str(val or "").strip().lstrip("#")
@@ -861,6 +881,14 @@ def parse_scoreboard(sport_path, lg_code, fast=False):
     sb = fetch_json(sb_url, timeout=6)
     b2b_teams = _get_nba_b2b_teams() if lg_code == "nba" else set()
     events = list(sb.get("events", list()))
+    if lg_code == "nba":
+        today_et = (datetime.now(timezone.utc) - timedelta(hours=5)).strftime("%Y%m%d")
+        sb_day = str((sb.get("day") or {}).get("date") or "").replace("-", "")
+        if not events or (sb_day and sb_day < today_et and all(ev.get("status", {}).get("type", {}).get("state") == "post" for ev in events)):
+            sb_today = fetch_json(f"https://{HOST}/apis/site/v2/sports/{sport_path}/scoreboard?dates={today_et}", timeout=6)
+            today_evs = list(sb_today.get("events", list()))
+            if today_evs:
+                events = today_evs
     if lg_code == "nfl" and events and all(
         ev.get("status", {}).get("type", {}).get("state") == "post" for ev in events
     ):
@@ -1249,6 +1277,16 @@ def get_live_payload(fast=False):
         nba_g, nba_p = f_nba.result()
         cfb_g, _ = f_cfb.result()
         inj_data = f_inj.result()
+    prev = _CACHE["data"] if (_CACHE["data"] and (now - _CACHE["ts"]) < 900) else None
+    if prev:
+        pg = prev.get("games", {})
+        pp = prev.get("players", {})
+        if not nfl_g and pg.get("NFL"):
+            nfl_g, nfl_p = pg["NFL"], pp.get("NFL", nfl_p)
+        if not nba_g and pg.get("NBA"):
+            nba_g, nba_p = pg["NBA"], pp.get("NBA", nba_p)
+        if not cfb_g and pg.get("CFB"):
+            cfb_g = pg["CFB"]
     payload = {"games": {"NFL": nfl_g, "NBA": nba_g, "CFB": cfb_g}, "players": {"NFL": nfl_p, "NBA": nba_p}, "injuries": inj_data}
     _CACHE["ts"], _CACHE["data"] = now, payload
     return payload
