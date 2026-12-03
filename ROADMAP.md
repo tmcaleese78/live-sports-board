@@ -24,7 +24,9 @@
 	• Fast cached startup (get_live_payload) + /ping 24/7 keep-alive endpoint.
 	• Live NFL, NBA, and full FBS CFB (groups=80 + Top-25 rankings) game clocks, scores, possession indicators, NFL/CFB Dome indicators & kickoff weather forecasts (temp, wind mph, precip % via Open-Meteo), clickable Game Box Score modals (/api/boxscore/<lg>/<eid>), and clickable Player Game Log modals (/api/player/<lg>/<pid>).
 	• Full NFL stat coverage: PASS YDS, PASS TD, PASS ATT, COMP (Pass Comp), RUSH YDS, RUSH ATT (CAR), RUSH TD, REC YDS, REC, REC TGTS (Rec Targets), REC TD, SCRIM YDS (RUSH YDS + REC YDS), and combined TD (Anytime TD).
-	• Full NBA stat coverage: PTS, REB, AST, 3PM, STL, BLK, PRA, PR, PA, RA.
+	• Full NBA stat coverage & live sweat intelligence: PTS, REB, AST, 3PM, STL, BLK, STL+BLK (Stocks), TO, PRA, PR, PA, RA, FANTASY (NBA Fantasy Score), DD (Double-Double), and TD3 (Triple-Double), plus live Foul Trouble (PF), Minutes/Shooting split, Blowout Risk, and DNP badges on active cards & Rooting Guide, Back-to-Back (B2B) badges, Player Profile Game Environment / Minutes Trend / Home-Away splits / Teammate Injury callouts, NBA Live Stats category filters (including Foul Trouble), and minutes-aware NBA live pace.
+	• Resilient ESPN Data & Card Settlement: primary site.web.api.espn.com host with automatic failover, monotonic per-event box score caching (prevents mid-game/end-of-game stat resets), 5 AM ET NBA slate rollover, and cached previous-day NBA final box scores so overnight/unsettled cards always grade and lock into Settled History.
+	• Active Cards UX: Obsidian/electric-blue dark theme, emerald Upload Bet Slip CTA, zero-clutter drag-and-drop & Reorder mode (keeping 1-Leg-Away auto-pinned at top), Auto-Archive toggle with end-of-day sweep, All Platforms dropdown, and Individual Player & Team Success analytics with sport filter.
 	• Full 32-team NFL & 30-team NBA cached roster coverage (including bye-week/off-slate teams) + gzip response compression, 7-day static asset caching, and persistent ESPN HTTP session.
 • Bet Card Builder, Active Cards & Settled History UX (templates/index.html):
 	• Home-screen Upload Bet Slip shortcut + Builder Upload Screenshot button with dark-mode Sportsbook Picker modal (FanDuel, DraftKings, PrizePicks, Underdog, Kalshi).
@@ -67,9 +69,19 @@
 		• Add non-affiliation disclaimer (NFL/NBA/NCAA & sportsbooks), 18+/21+ signup age confirmation, and Responsible Gaming footer notice (1-800-GAMBLER); stay strictly tracking-only (no affiliate links without state vendor registration).
 		• Lock down Supabase RLS so only the server-side Stripe webhook (service-role key) can modify is_pro, and add server-side rate limiting on /api/parse-slip.
 3. Future Product & Growth Additions:
-	• Browser Notifications + "TV / Big-Screen Mode":
-		• Opt-in PWA browser notifications for "Leg Hit!" and "Slip Cashed!" when OmniStatPro is open in a background tab.
-		• 1-tap full-screen landscape TV / RedZone Mode optimized for laptops, tablets, and living-room TVs (larger fonts, high-contrast live cards, auto-rotating active games).
+	• Analytics "Strengths & Leaks" + Monthly P&L Calendar + Unit Sizing & CSV Export:
+		• Plain-English auto-insights at the top of Analytics (best/worst slip sizes, O/U edges, hottest/coldest players & teams).
+		• Green/red monthly P&L calendar view, optional bankroll/unit-sizing toggle ($ vs. Units), and 1-click CSV export of settled history.
+	• Pre-Bet Slip Health Check & "Tonight's Cheat Sheet":
+		• Automatic slip health check on upload/build flagging injured/Q players, B2B fatigue, blowout risk, average L5/L10 hit rate, and same-game leg correlations.
+		• Daily "Tonight's Cheat Sheet" scanning active starters for hot L5/L10 streaks, B2B opponent spots, and injured-teammate usage boosts with 1-click + Prop.
+	• Live Sweat Superpowers — Cash-Out vs. Ride Evaluator, Browser Notifications & "TV / Big-Screen Mode":
+		• Cash-Out vs. Ride Evaluator beside the 1-Leg-Away Hedge Calculator comparing a sportsbook's live cash-out offer against live pace fair value & hedging.
+		• Opt-in PWA browser notifications for "Leg Hit!", "1 Leg Away!", "4+ Fouls!", pre-tipoff OUT/Q downgrades, and "Slip Cashed!".
+		• 1-tap full-screen landscape TV / Command Mode optimized for laptops, tablets, and living-room TVs (hides nav chrome, dense live cards wall, auto-highlights big moments).
+	• Upgraded Share Card Graphics & Group Sweat Rooms:
+		• Magazine-grade PNG share cards with 9:16 Story/TikTok & square X/Discord formats plus crisp CASHED / 1 LEG AWAY stamps and OmniStatPro.com footer.
+		• Lightweight shareable "Group Sweat" board URL so friend groups can track everyone's slips together on one screen without creating accounts.
 	• Year-Round Sports Retention (MLB & NHL):
 		• Add MLB (Total Bases, Strikeouts, Hits, HRs, RBIs) and NHL (Shots on Goal, Points, Goals, Assists, Saves) live feeds, bet builder options, and slip OCR parsing before Spring to retain subscribers year-round after the Super Bowl.
 	• Early Growth Playbook & Organic Acquisition:

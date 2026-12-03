@@ -848,12 +848,109 @@ def _extract_rank(comp_obj):
         return 0
 
 _NBA_B2B_CACHE = {"date": "", "ts": 0.0, "teams": set()}
+_BOX_CACHE = {}
+_NBA_PREV_FINAL_CACHE = {"date": "", "ts": 0.0, "all_final": False, "games": [], "players": []}
+
+
+def _nba_slate_date_et():
+    # Keep last night's West Coast NBA slate active until 5:00 AM ET (2:00 AM PT)
+    return datetime.now(timezone.utc) - timedelta(hours=10)
+
+
+def _extract_box_pmap(box, lg_code):
+    pmap = {}
+    for tg in box.get("boxscore", {}).get("players", list()):
+        ab = tg.get("team", {}).get("abbreviation", "")
+        for cat in tg.get("statistics", list()):
+            cname = cat.get("name", "").lower()
+            im = {str(x).upper(): i for i, x in enumerate(cat.get("labels", list()))}
+            for ath in cat.get("athletes", list()):
+                a = ath.get("athlete", {})
+                nm = a.get("displayName", "")
+                if not nm:
+                    continue
+                rec = pmap.setdefault((ab, nm), {"id": str(a.get("id", "")), "pos": a.get("position", {}).get("abbreviation", ""), "stats": {}})
+                st = ath.get("stats", list())
+                gv = lambda k: float(st[im[k]]) if (k in im and im[k] < len(st) and str(st[im[k]]).replace(".", "", 1).isdigit()) else 0.0
+                if lg_code == "nfl":
+                    if cname == "passing":
+                        ca = str(st[im["C/ATT"]]).split("/") if ("C/ATT" in im and im["C/ATT"] < len(st)) else ["0", "0"]
+                        comp_v = float(ca[0]) if len(ca) > 0 and ca[0].replace(".", "", 1).isdigit() else 0.0
+                        att_v = float(ca[1]) if len(ca) > 1 and ca[1].replace(".", "", 1).isdigit() else 0.0
+                        rec["stats"]["COMP"] = comp_v
+                        rec["stats"]["PASS COMP"] = comp_v
+                        rec["stats"]["PASS ATT"] = att_v
+                        rec["stats"]["PASS YDS"] = gv("YDS")
+                        rec["stats"]["PASS TD"] = gv("TD")
+                    elif cname == "rushing":
+                        rec["stats"]["CAR"] = gv("CAR")
+                        rec["stats"]["RUSH YDS"] = gv("YDS")
+                        rec["stats"]["RUSH TD"] = gv("TD")
+                    elif cname == "receiving":
+                        rec["stats"]["REC"] = gv("REC")
+                        rec["stats"]["TGTS"] = gv("TGTS")
+                        rec["stats"]["REC YDS"] = gv("YDS")
+                        rec["stats"]["REC TD"] = gv("TD")
+                else:
+                    pts, reb, ast = gv("PTS"), gv("REB"), gv("AST")
+                    stl, blk, to_v, pf_v = gv("STL"), gv("BLK"), gv("TO"), gv("PF")
+                    raw_min = str(st[im["MIN"]]) if ("MIN" in im and im["MIN"] < len(st)) else ""
+                    m_num = raw_min.split(":")[0] if ":" in raw_min else raw_min
+                    min_v = float(m_num) if m_num.replace(".", "", 1).isdigit() else 0.0
+                    fg_raw = str(st[im["FG"]]) if ("FG" in im and im["FG"] < len(st)) else ""
+                    p3_raw = str(st[im["3PT"]]) if ("3PT" in im and im["3PT"] < len(st)) else ""
+                    p3 = p3_raw.split("-") if p3_raw else ["0"]
+                    p3m = float(p3[0]) if p3 and p3[0].replace(".", "", 1).isdigit() else 0.0
+                    dbl_cats = sum(1 for v in (pts, reb, ast, stl, blk) if v >= 10)
+                    fpts = round(pts + 1.2 * reb + 1.5 * ast + 3.0 * stl + 3.0 * blk - to_v, 1)
+                    rec["stats"].update({
+                        "MIN": min_v, "PF": pf_v,
+                        "PTS": pts, "REB": reb, "AST": ast, "3PM": p3m,
+                        "STL": stl, "BLK": blk, "STL+BLK": stl + blk, "TO": to_v,
+                        "PRA": pts + reb + ast, "PR": pts + reb, "PA": pts + ast, "RA": reb + ast,
+                        "FANTASY": fpts,
+                        "DD": 1.0 if dbl_cats >= 2 else 0.0,
+                        "TD3": 1.0 if dbl_cats >= 3 else 0.0,
+                    })
+                    rec["min"] = int(round(min_v))
+                    rec["pf"] = int(round(pf_v))
+                    rec["fg"] = fg_raw.replace("-", "/") if "-" in fg_raw else ""
+                    rec["tp"] = p3_raw.replace("-", "/") if "-" in p3_raw else ""
+                    rec["dnp"] = bool(ath.get("didNotPlay"))
+                    rec["starter"] = bool(ath.get("starter"))
+    return pmap
+
+
+def _merge_box_pmap(eid, pmap):
+    now_ts = time.time()
+    cached = _BOX_CACHE.get(eid)
+    has_any_nonzero = lambda m: any(any((v or 0) != 0 for v in (d.get("stats") or {}).values()) for d in m.values())
+    if not pmap or (cached and not has_any_nonzero(pmap) and has_any_nonzero(cached["pmap"])):
+        return cached["pmap"] if cached else pmap
+    if cached and cached.get("pmap"):
+        merged = dict(pmap)
+        for k, prev_d in cached["pmap"].items():
+            cur_d = merged.get(k)
+            prev_nz = any((v or 0) != 0 for v in (prev_d.get("stats") or {}).values())
+            if cur_d is None:
+                if prev_nz:
+                    merged[k] = prev_d
+            else:
+                cur_nz = any((v or 0) != 0 for v in (cur_d.get("stats") or {}).values())
+                if prev_nz and not cur_nz:
+                    merged[k] = prev_d
+        pmap = merged
+    _BOX_CACHE[eid] = {"ts": now_ts, "pmap": pmap}
+    if len(_BOX_CACHE) > 250:
+        cutoff = now_ts - 36 * 3600
+        for old_k in [k for k, v in list(_BOX_CACHE.items()) if v["ts"] < cutoff]:
+            _BOX_CACHE.pop(old_k, None)
+    return pmap
 
 
 def _get_nba_b2b_teams():
     # NBA schedules align with US Eastern date; check yesterday's scoreboard (cached 2h)
-    now_et = datetime.now(timezone.utc) - timedelta(hours=5)
-    yday_str = (now_et - timedelta(days=1)).strftime("%Y%m%d")
+    yday_str = (_nba_slate_date_et() - timedelta(days=1)).strftime("%Y%m%d")
     now_ts = time.time()
     if _NBA_B2B_CACHE["date"] == yday_str and (now_ts - _NBA_B2B_CACHE["ts"]) < 7200:
         return _NBA_B2B_CACHE["teams"]
@@ -874,6 +971,86 @@ def _get_nba_b2b_teams():
     return teams
 
 
+def _get_nba_prev_final():
+    # Keep yesterday's final NBA box scores cached all day so unsettled cards from last night still grade accurately
+    yday_str = (_nba_slate_date_et() - timedelta(days=1)).strftime("%Y%m%d")
+    now_ts = time.time()
+    ttl = 43200 if _NBA_PREV_FINAL_CACHE["all_final"] else 600
+    if _NBA_PREV_FINAL_CACHE["date"] == yday_str and (now_ts - _NBA_PREV_FINAL_CACHE["ts"]) < ttl:
+        return {"date": yday_str, "games": _NBA_PREV_FINAL_CACHE["games"], "players": _NBA_PREV_FINAL_CACHE["players"]}
+    prev_games, prev_players = [], []
+    all_final = True
+    try:
+        sb = fetch_json(f"https://{HOST}/apis/site/v2/sports/basketball/nba/scoreboard?dates={yday_str}", timeout=6)
+        box_jobs = []
+        for ev in sb.get("events", list()):
+            eid = str(ev.get("id", ""))
+            comp = next(iter(ev.get("competitions", list())), {})
+            comps = comp.get("competitors", list())
+            if len(comps) < 2 or not eid:
+                continue
+            home = next((c for c in comps if c.get("homeAway") == "home"), comps[0])
+            away = next((c for c in comps if c.get("homeAway") != "home"), comps[-1])
+            st_obj = ev.get("status", {}).get("type", {})
+            state = st_obj.get("state", "pre")
+            if state != "post":
+                all_final = False
+            status = "Final" if state == "post" else st_obj.get("shortDetail", "Scheduled")
+            a_tm, h_tm = away.get("team", {}), home.get("team", {})
+            a_ab = a_tm.get("abbreviation") or a_tm.get("shortDisplayName", "")
+            h_ab = h_tm.get("abbreviation") or h_tm.get("shortDisplayName", "")
+            bg0 = clean_hex(a_tm.get("color"), "#1e293b")
+            bg1 = clean_hex(h_tm.get("color"), "#0f172a")
+            lg0 = a_tm.get("logo") or next((x.get("href", "") for x in a_tm.get("logos", list())), "")
+            lg1 = h_tm.get("logo") or next((x.get("href", "") for x in h_tm.get("logos", list())), "")
+            prev_games.append({
+                "id": eid, "league": "NBA", "state": state, "status": status, "date": str(ev.get("date", "")),
+                "away": a_ab, "away_full": a_tm.get("displayName", a_ab), "ascore": str(away.get("score", "0")),
+                "home": h_ab, "home_full": h_tm.get("displayName", h_ab), "hscore": str(home.get("score", "0")),
+                "bg0": bg0, "lg0": lg0, "bg1": bg1, "lg1": lg1
+            })
+            if state != "pre":
+                t_meta = {
+                    a_ab: {"bg": bg0, "logo": lg0},
+                    h_ab: {"bg": bg1, "logo": lg1},
+                }
+                box_jobs.append({"eid": eid, "meta": t_meta, "status": status, "state": state})
+        if box_jobs:
+            def _fetch_prev_box(j):
+                cached = _BOX_CACHE.get(j["eid"])
+                if cached and j["state"] == "post":
+                    pm = cached["pmap"]
+                else:
+                    bx = fetch_json(f"https://{HOST}/apis/site/v2/sports/basketball/nba/summary?event={j['eid']}", timeout=6)
+                    pm = _merge_box_pmap(j["eid"], _extract_box_pmap(bx, "nba"))
+                return j, pm
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                results = list(pool.map(_fetch_prev_box, box_jobs))
+            seen_prev = set()
+            for j, pmap in results:
+                for (ab, nm), d in pmap.items():
+                    if (ab, nm) in seen_prev:
+                        continue
+                    seen_prev.add((ab, nm))
+                    m = j["meta"].get(ab, {"bg": "#1e293b", "logo": ""})
+                    prev_players.append({
+                        "id": d.get("id", ""), "name": nm, "team": ab, "pos": d.get("pos", ""),
+                        "league": "NBA", "status": j["status"], "state": j["state"],
+                        "bg": m["bg"], "logo": m["logo"], "stats": d.get("stats", {}),
+                        "min": d.get("min", 0), "pf": d.get("pf", 0),
+                        "fg": d.get("fg", ""), "tp": d.get("tp", ""),
+                        "dnp": d.get("dnp", False), "starter": d.get("starter", False),
+                    })
+    except Exception:
+        all_final = False
+    if prev_games or not _NBA_PREV_FINAL_CACHE["games"]:
+        _NBA_PREV_FINAL_CACHE.update({
+            "date": yday_str, "ts": now_ts, "all_final": bool(all_final and prev_games),
+            "games": prev_games, "players": prev_players
+        })
+    return {"date": yday_str, "games": _NBA_PREV_FINAL_CACHE["games"], "players": _NBA_PREV_FINAL_CACHE["players"]}
+
+
 def parse_scoreboard(sport_path, lg_code, fast=False):
     sb_url = f"https://{HOST}/apis/site/v2/sports/{sport_path}/scoreboard"
     if lg_code == "cfb":
@@ -882,10 +1059,10 @@ def parse_scoreboard(sport_path, lg_code, fast=False):
     b2b_teams = _get_nba_b2b_teams() if lg_code == "nba" else set()
     events = list(sb.get("events", list()))
     if lg_code == "nba":
-        today_et = (datetime.now(timezone.utc) - timedelta(hours=5)).strftime("%Y%m%d")
+        slate_day_et = _nba_slate_date_et().strftime("%Y%m%d")
         sb_day = str((sb.get("day") or {}).get("date") or "").replace("-", "")
-        if not events or (sb_day and sb_day < today_et and all(ev.get("status", {}).get("type", {}).get("state") == "post" for ev in events)):
-            sb_today = fetch_json(f"https://{HOST}/apis/site/v2/sports/{sport_path}/scoreboard?dates={today_et}", timeout=6)
+        if not events or (sb_day and sb_day < slate_day_et and all(ev.get("status", {}).get("type", {}).get("state") == "post" for ev in events)):
+            sb_today = fetch_json(f"https://{HOST}/apis/site/v2/sports/{sport_path}/scoreboard?dates={slate_day_et}", timeout=6)
             today_evs = list(sb_today.get("events", list()))
             if today_evs:
                 events = today_evs
@@ -1054,70 +1231,11 @@ def parse_scoreboard(sport_path, lg_code, fast=False):
             if tm_item["ab"] not in loaded_abs:
                 roster_tasks.append({"ab": tm_item["ab"], "meta": tm_item["meta"], "status": off_lbl, "state": "pre"})
     with ThreadPoolExecutor(max_workers=12) as pool:
-        boxes = list(pool.map(lambda t: {"box": fetch_json(f"https://{HOST}/apis/site/v2/sports/{sport_path}/summary?event={t['eid']}", timeout=6), "meta": t["team_meta"], "status": t["status"], "state": t["state"]}, box_tasks))
+        boxes = list(pool.map(lambda t: {"eid": t["eid"], "box": fetch_json(f"https://{HOST}/apis/site/v2/sports/{sport_path}/summary?event={t['eid']}", timeout=6), "meta": t["team_meta"], "status": t["status"], "state": t["state"]}, box_tasks))
         rosters = list(pool.map(lambda r: {"ab": r["ab"], "meta": r["meta"], "rlist": get_roster(sport_path, r["meta"]["tid"]), "status": r["status"], "state": r["state"]}, roster_tasks))
     for item in boxes:
-        box, team_meta, status, state = item["box"], item["meta"], item["status"], item["state"]
-        pmap = {}
-        for tg in box.get("boxscore", {}).get("players", list()):
-            ab = tg.get("team", {}).get("abbreviation", "")
-            for cat in tg.get("statistics", list()):
-                cname = cat.get("name", "").lower()
-                im = {str(x).upper(): i for i, x in enumerate(cat.get("labels", list()))}
-                for ath in cat.get("athletes", list()):
-                    a = ath.get("athlete", {})
-                    nm = a.get("displayName", "")
-                    if not nm:
-                        continue
-                    rec = pmap.setdefault((ab, nm), {"id": str(a.get("id", "")), "pos": a.get("position", {}).get("abbreviation", ""), "stats": {}})
-                    st = ath.get("stats", list())
-                    gv = lambda k: float(st[im[k]]) if (k in im and im[k] < len(st) and str(st[im[k]]).replace(".","",1).isdigit()) else 0.0
-                    if lg_code == "nfl":
-                        if cname == "passing":
-                            ca = str(st[im["C/ATT"]]).split("/") if ("C/ATT" in im and im["C/ATT"] < len(st)) else ["0", "0"]
-                            comp_v = float(ca[0]) if len(ca) > 0 and ca[0].replace(".", "", 1).isdigit() else 0.0
-                            att_v = float(ca[1]) if len(ca) > 1 and ca[1].replace(".", "", 1).isdigit() else 0.0
-                            rec["stats"]["COMP"] = comp_v
-                            rec["stats"]["PASS COMP"] = comp_v
-                            rec["stats"]["PASS ATT"] = att_v
-                            rec["stats"]["PASS YDS"] = gv("YDS")
-                            rec["stats"]["PASS TD"] = gv("TD")
-                        elif cname == "rushing":
-                            rec["stats"]["CAR"] = gv("CAR")
-                            rec["stats"]["RUSH YDS"] = gv("YDS")
-                            rec["stats"]["RUSH TD"] = gv("TD")
-                        elif cname == "receiving":
-                            rec["stats"]["REC"] = gv("REC")
-                            rec["stats"]["TGTS"] = gv("TGTS")
-                            rec["stats"]["REC YDS"] = gv("YDS")
-                            rec["stats"]["REC TD"] = gv("TD")
-                    else:
-                        pts, reb, ast = gv("PTS"), gv("REB"), gv("AST")
-                        stl, blk, to_v, pf_v = gv("STL"), gv("BLK"), gv("TO"), gv("PF")
-                        raw_min = str(st[im["MIN"]]) if ("MIN" in im and im["MIN"] < len(st)) else ""
-                        m_num = raw_min.split(":")[0] if ":" in raw_min else raw_min
-                        min_v = float(m_num) if m_num.replace(".", "", 1).isdigit() else 0.0
-                        fg_raw = str(st[im["FG"]]) if ("FG" in im and im["FG"] < len(st)) else ""
-                        p3_raw = str(st[im["3PT"]]) if ("3PT" in im and im["3PT"] < len(st)) else ""
-                        p3 = p3_raw.split("-") if p3_raw else ["0"]
-                        p3m = float(p3[0]) if p3 and p3[0].replace(".", "", 1).isdigit() else 0.0
-                        dbl_cats = sum(1 for v in (pts, reb, ast, stl, blk) if v >= 10)
-                        fpts = round(pts + 1.2 * reb + 1.5 * ast + 3.0 * stl + 3.0 * blk - to_v, 1)
-                        rec["stats"].update({
-                            "MIN": min_v, "PF": pf_v,
-                            "PTS": pts, "REB": reb, "AST": ast, "3PM": p3m,
-                            "STL": stl, "BLK": blk, "STL+BLK": stl + blk, "TO": to_v,
-                            "PRA": pts + reb + ast, "PR": pts + reb, "PA": pts + ast, "RA": reb + ast,
-                            "FANTASY": fpts,
-                            "DD": 1.0 if dbl_cats >= 2 else 0.0,
-                            "TD3": 1.0 if dbl_cats >= 3 else 0.0,
-                        })
-                        rec["min"] = int(round(min_v))
-                        rec["pf"] = int(round(pf_v))
-                        rec["fg"] = fg_raw.replace("-", "/") if "-" in fg_raw else ""
-                        rec["tp"] = p3_raw.replace("-", "/") if "-" in p3_raw else ""
-                        rec["dnp"] = bool(ath.get("didNotPlay"))
-                        rec["starter"] = bool(ath.get("starter"))
+        eid, box, team_meta, status, state = item["eid"], item["box"], item["meta"], item["status"], item["state"]
+        pmap = _merge_box_pmap(eid, _extract_box_pmap(box, lg_code))
         for (ab, nm), d in pmap.items():
             if (ab, nm) in seen_p:
                 continue
@@ -1268,15 +1386,17 @@ def get_live_payload(fast=False):
             nba_g, _ = f_nba.result()
             cfb_g, _ = f_cfb.result()
         return {"games": {"NFL": nfl_g, "NBA": nba_g, "CFB": cfb_g}, "players": {"NFL": [], "NBA": []}, "injuries": _compact_injuries(_INJURY_CACHE["data"]), "partial": True}
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=5) as pool:
         f_nfl = pool.submit(parse_scoreboard, "football/nfl", "nfl", False)
         f_nba = pool.submit(parse_scoreboard, "basketball/nba", "nba", False)
         f_cfb = pool.submit(parse_scoreboard, "football/college-football", "cfb", False)
         f_inj = pool.submit(get_injuries_payload, False, True)
+        f_prev_nba = pool.submit(_get_nba_prev_final)
         nfl_g, nfl_p = f_nfl.result()
         nba_g, nba_p = f_nba.result()
         cfb_g, _ = f_cfb.result()
         inj_data = f_inj.result()
+        prev_nba = f_prev_nba.result()
     prev = _CACHE["data"] if (_CACHE["data"] and (now - _CACHE["ts"]) < 900) else None
     if prev:
         pg = prev.get("games", {})
@@ -1287,7 +1407,13 @@ def get_live_payload(fast=False):
             nba_g, nba_p = pg["NBA"], pp.get("NBA", nba_p)
         if not cfb_g and pg.get("CFB"):
             cfb_g = pg["CFB"]
-    payload = {"games": {"NFL": nfl_g, "NBA": nba_g, "CFB": cfb_g}, "players": {"NFL": nfl_p, "NBA": nba_p}, "injuries": inj_data}
+    payload = {
+        "games": {"NFL": nfl_g, "NBA": nba_g, "CFB": cfb_g},
+        "players": {"NFL": nfl_p, "NBA": nba_p},
+        "prev_games": {"NBA": prev_nba.get("games", [])},
+        "prev_players": {"NBA": prev_nba.get("players", [])},
+        "injuries": inj_data
+    }
     _CACHE["ts"], _CACHE["data"] = now, payload
     return payload
 

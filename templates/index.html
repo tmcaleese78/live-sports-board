@@ -1340,8 +1340,9 @@
        ======================================================================== */
     let sbClient = null;
     let currentUser = null;
-    let liveData = { games: { NFL: [], NBA: [], CFB: [] }, players: { NFL: [], NBA: [] }, injuries: { NFL: [], NBA: [] } };
+    let liveData = { games: { NFL: [], NBA: [], CFB: [] }, players: { NFL: [], NBA: [] }, prev_games: { NBA: [] }, prev_players: { NBA: [] }, injuries: { NFL: [], NBA: [] } };
     let livePlayerIndex = { NFL: new Map(), NBA: new Map(), CFB: new Map() };
+    let prevPlayerIndex = { NFL: new Map(), NBA: new Map(), CFB: new Map() };
     let liveInjuryById = { NFL: new Map(), NBA: new Map() };
     let liveInjuryByName = { NFL: new Map(), NBA: new Map() };
     function escInj(s) {
@@ -1366,6 +1367,16 @@
         }
       });
       livePlayerIndex = idx;
+
+      const pIdx = { NFL: new Map(), NBA: new Map(), CFB: new Map() };
+      ['NFL', 'NBA', 'CFB'].forEach(sp => {
+        const plist = (liveData.prev_players && liveData.prev_players[sp]) || [];
+        for (let i = 0; i < plist.length; i++) {
+          const p = plist[i];
+          if (p && p.name) pIdx[sp].set(String(p.name).trim().toLowerCase(), p);
+        }
+      });
+      prevPlayerIndex = pIdx;
 
       const byId = { NFL: new Map(), NBA: new Map() };
       const byNm = { NFL: new Map(), NBA: new Map() };
@@ -1681,16 +1692,19 @@
       let count = 0;
       userCards.forEach(c => {
         if (!c || c.settled || !Array.isArray(c.legs) || !c.legs.length) return;
-        const evals = c.legs.map(evalLeg);
+        const { evals: rawEvals } = evalCardWithFallback(c);
+        const evals = (Array.isArray(c.completedEvals) && c.completedEvals.length === rawEvals.length)
+          ? mergeMonotonicEvals(c.completedEvals, rawEvals)
+          : rawEvals.map(snapshotLegEval);
         const allHit = evals.every(x => x.hit);
         const anyMiss = evals.some(x => x.miss);
-        const allGamesFinal = evals.every(x => x.gameObj && x.gameObj.state === 'post');
-        if (allHit || anyMiss || allGamesFinal) {
+        const allGamesFinal = evals.every(x => (x.gameObj && x.gameObj.state === 'post') || x.hit || x.miss);
+        if (allHit || anyMiss || allGamesFinal || c.completedAt) {
           c.archived = true;
           c.settled = true;
-          c.settledResult = allHit ? 'won' : (anyMiss ? 'lost' : 'archived');
+          c.settledResult = c.completedResult || (allHit ? 'won' : (anyMiss ? 'lost' : 'archived'));
           c.settledAt = c.settledAt || c.completedAt || c.createdAt || nowIso;
-          c.settledEvals = evals.map(snapshotLegEval);
+          c.settledEvals = evals;
           count++;
         }
       });
@@ -1702,12 +1716,45 @@
       }
     }
 
+    function mergeMonotonicEvals(savedEvals, freshEvals) {
+      if (!Array.isArray(savedEvals) || savedEvals.length !== freshEvals.length) return freshEvals.map(snapshotLegEval);
+      return freshEvals.map((cur, i) => {
+        const prev = savedEvals[i];
+        if (!prev) return snapshotLegEval(cur);
+        const prevNum = parseFloat(prev.gained) || 0;
+        const curNum = parseFloat(cur.gained) || 0;
+        const prevHasData = Boolean(prev.hit || prev.miss || prevNum > 0);
+        const curHasData = Boolean(cur.hit || cur.miss || curNum > 0);
+        // Never overwrite recorded stats/HIT/MISS with an Off Day / 0 reset
+        if (prevHasData && (!curHasData || (curNum < prevNum && !cur.hit && !cur.miss))) {
+          return prev;
+        }
+        return snapshotLegEval(cur);
+      });
+    }
+
+    function evalCardWithFallback(c) {
+      const legs = c.legs || [];
+      const liveEvals = legs.map(lg => evalLeg(lg));
+      const todayKey = getLocalDateKey(new Date().toISOString());
+      const createdKey = getLocalDateKey(c.createdAt);
+      const anyLive = liveEvals.some(x => x.isLive);
+      const anyLiveFinished = liveEvals.some(x => x.hit || x.miss || (x.gameObj && x.gameObj.state === 'post'));
+      // If card was created before today and today's feed has rolled over to Off Day / pre, grade against yesterday's final box scores
+      if (!c.settled && createdKey && todayKey && createdKey < todayKey && !anyLive && !anyLiveFinished) {
+        const prevEvals = legs.map(lg => evalLeg(lg, { usePrev: true }));
+        const hasPrevFinal = prevEvals.some(x => x.hit || x.miss || (x.gameObj && x.gameObj.state === 'post'));
+        if (hasPrevFinal) return { evals: prevEvals, fromPrev: true };
+      }
+      return { evals: liveEvals, fromPrev: false };
+    }
+
     function persistSettledCards() {
       let dirty = false;
       const nowIso = new Date().toISOString();
       userCards.forEach(c => {
         if (!c || !Array.isArray(c.legs) || !c.legs.length) return;
-        const liveEvals = c.legs.map(evalLeg);
+        const { evals: liveEvals, fromPrev } = evalCardWithFallback(c);
         const liveAllHit = liveEvals.every(x => x.hit);
         const liveAnyMiss = liveEvals.some(x => x.miss);
         const isCompleted = liveAllHit || liveAnyMiss;
@@ -1715,21 +1762,53 @@
         const isNoLongerActive = isCompleted || allGamesFinal;
 
         if (!c.settled) {
-          if (isNoLongerActive && !c.completedAt) {
-            c.completedAt = nowIso;
+          // 1. If the card already finished on a previous day (e.g. Auto-Archive was OFF last night),
+          //    NEVER wipe completedAt — immediately archive it with its snapshotted final evals!
+          if (c.completedAt && isCompletedPastToday(c)) {
+            const finalEvals = (Array.isArray(c.completedEvals) && c.completedEvals.length === liveEvals.length)
+              ? mergeMonotonicEvals(c.completedEvals, liveEvals)
+              : liveEvals.map(snapshotLegEval);
+            const fAllHit = finalEvals.length > 0 && finalEvals.every(x => x.hit);
+            const fAnyMiss = finalEvals.some(x => x.miss);
+            c.settled = true;
+            c.settledResult = c.completedResult || (fAllHit ? 'won' : (fAnyMiss ? 'lost' : 'archived'));
+            c.settledAt = c.settledAt || c.completedAt || c.createdAt || nowIso;
+            c.settledEvals = finalEvals;
             dirty = true;
-          } else if (!isNoLongerActive && c.completedAt) {
-            delete c.completedAt;
-            dirty = true;
+            return;
           }
-          const shouldArchiveNow = Boolean(c.archived)
-            || (isCompleted && autoArchive)
-            || (isNoLongerActive && isCompletedPastToday(c));
-          if (shouldArchiveNow) {
+
+          // 2. If yesterday's final NBA box scores graded an unsettled card from yesterday, settle it immediately
+          if (fromPrev && isNoLongerActive) {
             c.settled = true;
             c.settledResult = liveAllHit ? 'won' : (liveAnyMiss ? 'lost' : 'archived');
-            c.settledAt = c.settledAt || c.completedAt || c.createdAt || nowIso;
+            c.settledAt = c.settledAt || c.createdAt || nowIso;
             c.settledEvals = liveEvals.map(snapshotLegEval);
+            dirty = true;
+            return;
+          }
+
+          // 3. Card completed today: snapshot completedEvals immediately so stats can never reset while Auto-Archive is OFF
+          if (isNoLongerActive) {
+            if (!c.completedAt) { c.completedAt = nowIso; dirty = true; }
+            const nextRes = liveAllHit ? 'won' : (liveAnyMiss ? 'lost' : 'archived');
+            if (c.completedResult !== nextRes) { c.completedResult = nextRes; dirty = true; }
+            const mergedComp = mergeMonotonicEvals(c.completedEvals, liveEvals);
+            if (!Array.isArray(c.completedEvals) || JSON.stringify(c.completedEvals) !== JSON.stringify(mergedComp)) {
+              c.completedEvals = mergedComp;
+              dirty = true;
+            }
+          }
+
+          const shouldArchiveNow = Boolean(c.archived) || (isCompleted && autoArchive);
+          if (shouldArchiveNow) {
+            const finalEvals = (Array.isArray(c.completedEvals) && c.completedEvals.length === liveEvals.length)
+              ? c.completedEvals
+              : liveEvals.map(snapshotLegEval);
+            c.settled = true;
+            c.settledResult = c.completedResult || (liveAllHit ? 'won' : (liveAnyMiss ? 'lost' : 'archived'));
+            c.settledAt = c.settledAt || c.completedAt || c.createdAt || nowIso;
+            c.settledEvals = finalEvals;
             dirty = true;
           }
         } else if (c.settled) {
@@ -2192,9 +2271,13 @@
       ) || null;
     }
 
-    function evalLeg(leg) {
+    function evalLeg(leg, opts = null) {
       if (!leg) return { name: 'Unknown Pick', stat: '—', gained: '0', needed: '—', hit: false, miss: false, pct: 0, bg: '#1e293b', logo: '', statusTxt: '', isLive: false, sport: 'NFL', clickType: 'player', clickKey: '', paceTxt: '', paceCls: '', gameId: '', gameTitle: '' };
-      const games = (liveData.games && liveData.games[leg.sport]) || [];
+      const usePrev = Boolean(opts && opts.usePrev);
+      const gamesMap = usePrev ? (liveData.prev_games || {}) : (liveData.games || {});
+      const playerIdxMap = usePrev ? prevPlayerIndex : livePlayerIndex;
+      const playersMap = usePrev ? (liveData.prev_players || {}) : (liveData.players || {});
+      const games = gamesMap[leg.sport] || [];
 
       if (leg.type === 'ml' || leg.type === 'spread') {
         const g = games.find(x => x.away === leg.team || x.home === leg.team || x.away_full === leg.team || x.home_full === leg.team)
@@ -2215,10 +2298,10 @@
         const totLbl = line > 0 ? `${ou} ${line}` : `${ou} Total`;
         let effSport = leg.sport || 'NFL';
         let g = matchGameByString(games, leg.game);
-        if (!g && liveData.games) {
-          for (const spKey of Object.keys(liveData.games)) {
+        if (!g && gamesMap) {
+          for (const spKey of Object.keys(gamesMap)) {
             if (spKey === effSport) continue;
-            const alt = matchGameByString(liveData.games[spKey], leg.game);
+            const alt = matchGameByString(gamesMap[spKey], leg.game);
             if (alt) { g = alt; effSport = spKey; break; }
           }
         }
@@ -2245,13 +2328,25 @@
       }
 
       const targetName = String(leg.player || '').trim().toLowerCase();
-      const spIdx = livePlayerIndex[leg.sport];
-      const p = (spIdx && spIdx.get(targetName))
-        || (livePlayerIndex.NFL && livePlayerIndex.NFL.get(targetName))
-        || (livePlayerIndex.NBA && livePlayerIndex.NBA.get(targetName))
-        || ((liveData.players && liveData.players[leg.sport]) || []).find(x => String(x && x.name || '').trim().toLowerCase() === targetName);
+      const spIdx = playerIdxMap[leg.sport];
+      let p = (spIdx && spIdx.get(targetName))
+        || (playerIdxMap.NFL && playerIdxMap.NFL.get(targetName))
+        || (playerIdxMap.NBA && playerIdxMap.NBA.get(targetName))
+        || ((playersMap && playersMap[leg.sport]) || []).find(x => String(x && x.name || '').trim().toLowerCase() === targetName);
+      if (usePrev && !p) {
+        // Player may have been DNP in yesterday's finished game — check their team against prev_games
+        const curP = (livePlayerIndex[leg.sport] && livePlayerIndex[leg.sport].get(targetName))
+          || (livePlayerIndex.NBA && livePlayerIndex.NBA.get(targetName));
+        if (curP && curP.team) {
+          const pgList = gamesMap[curP.league || leg.sport] || [];
+          const pg = pgList.find(x => x.away === curP.team || x.home === curP.team);
+          if (pg && pg.state === 'post') {
+            p = { ...curP, state: 'post', status: 'Final', stats: {}, dnp: true };
+          }
+        }
+      }
       const effSport = (p && p.league) || leg.sport;
-      const effGames = (liveData.games && liveData.games[effSport]) || games;
+      const effGames = gamesMap[effSport] || games;
       const pGame = effGames.find(x => x.away === (p && p.team) || x.home === (p && p.team));
       const pStatus = (p && p.status) || (pGame && pGame.status) || '';
       const pIsLive = Boolean((p && p.state === 'in') || (pGame && pGame.state === 'in'));
@@ -2488,16 +2583,21 @@
         delete c.settledAt;
         delete c.settledEvals;
         delete c.completedAt;
+        delete c.completedResult;
+        delete c.completedEvals;
         historyExpandOverrides.delete(i);
       } else {
-        const evals = (c.legs || []).map(evalLeg);
+        const { evals: rawEvals } = evalCardWithFallback(c);
+        const evals = (Array.isArray(c.completedEvals) && c.completedEvals.length === rawEvals.length)
+          ? mergeMonotonicEvals(c.completedEvals, rawEvals)
+          : rawEvals.map(snapshotLegEval);
         const allHit = evals.length > 0 && evals.every(x => x.hit);
         const anyMiss = evals.some(x => x.miss);
         c.archived = true;
         c.settled = true;
-        c.settledResult = allHit ? 'won' : (anyMiss ? 'lost' : 'archived');
+        c.settledResult = c.completedResult || (allHit ? 'won' : (anyMiss ? 'lost' : 'archived'));
         c.settledAt = c.settledAt || c.completedAt || c.createdAt || new Date().toISOString();
-        c.settledEvals = evals.map(snapshotLegEval);
+        c.settledEvals = evals;
       }
       localStorage.setItem('osp_cards', JSON.stringify(userCards));
       pushCardsToCloud();
@@ -2607,15 +2707,19 @@
             outcomeCache.set(c, out);
             return out;
           }
-          const evals = (c.legs || []).map(evalLeg);
+          const { evals: liveEvals, fromPrev } = evalCardWithFallback(c);
+          const evals = (Array.isArray(c.completedEvals) && c.completedEvals.length === liveEvals.length)
+            ? mergeMonotonicEvals(c.completedEvals, liveEvals)
+            : liveEvals;
           const allHit = evals.length > 0 && evals.every(x => x.hit);
           const anyMiss = evals.some(x => x.miss);
           const isCompleted = allHit || anyMiss;
-          const allGamesFinal = evals.length > 0 && evals.every(x => x.gameObj && x.gameObj.state === 'post');
-          const isNoLongerActive = isCompleted || allGamesFinal;
+          const allGamesFinal = evals.length > 0 && evals.every(x => (x.gameObj && x.gameObj.state === 'post') || x.hit || x.miss);
+          const isNoLongerActive = isCompleted || allGamesFinal || Boolean(c.completedAt);
           const isSettled = Boolean(c.archived)
             || (isCompleted && autoArchive)
-            || (isNoLongerActive && isCompletedPastToday(c));
+            || (fromPrev && isNoLongerActive)
+            || Boolean(c.completedAt && isCompletedPastToday(c));
           const out = { evals, allHit, anyMiss, isSettled, isCompleted: isNoLongerActive };
           outcomeCache.set(c, out);
           return out;
