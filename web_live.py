@@ -1601,28 +1601,30 @@ def _scan_player_trend(args):
         if cached and (time.time() - cached.get("ts", 0)) < 1800:
             gl = (cached.get("data") or {}).get("gamelog") or {}
             lbls = [str(x).upper() for x in (gl.get("labels") or [])]
-            g_rows = [(lbls, g.get("stats") or []) for g in (gl.get("games") or []) if g.get("stats")]
+            norm_rows = [(lbls, g.get("stats") or [], "") for g in (gl.get("games") or []) if g.get("stats")]
         else:
-            ov = fetch_json(f"https://{WEB_HOST}/apis/common/v3/sports/{sp}/athletes/{pid}/overview", timeout=4)
-            if not ov:
-                return None
-            gl = ov.get("gamelog") or {}
+            gl = fetch_json(f"https://{WEB_HOST}/apis/common/v3/sports/{sp}/athletes/{pid}/gamelog", timeout=5)
+            if not gl or not gl.get("seasonTypes"):
+                ov = fetch_json(f"https://{WEB_HOST}/apis/common/v3/sports/{sp}/athletes/{pid}/overview", timeout=4)
+                gl = (ov or {}).get("gamelog") or {}
             base_lbls = [str(x).upper() for x in (gl.get("labels") or gl.get("names") or [])]
-            g_rows = []
+            events_map = gl.get("events", {}) if isinstance(gl.get("events"), dict) else {}
+            by_eid = {}
             for st_type in gl.get("seasonTypes", []):
                 for cat in st_type.get("categories", []):
                     lbls = [str(x).upper() for x in (cat.get("labels") or cat.get("names") or base_lbls)]
                     cname = str(cat.get("name", "")).lower()
                     for ev in cat.get("events", []):
-                        if ev.get("stats"):
-                            g_rows.append((lbls, ev["stats"], cname))
-            # Normalize to (lbls, stats, cname)
-        norm_rows = []
-        for item in g_rows:
-            if len(item) == 2:
-                norm_rows.append((item[0], item[1], ""))
-            else:
-                norm_rows.append(item)
+                        st = ev.get("stats")
+                        if not st:
+                            continue
+                        eid = str(ev.get("eventId") or len(by_eid))
+                        meta = events_map.get(eid, {}) if isinstance(events_map, dict) else {}
+                        dt = str(meta.get("gameDate", ""))[:10]
+                        if eid not in by_eid:
+                            by_eid[eid] = (dt, lbls, st, cname)
+            ordered = sorted(by_eid.values(), key=lambda x: x[0], reverse=True)
+            norm_rows = [(x[1], x[2], x[3]) for x in ordered]
         if len(norm_rows) < 3:
             return None
 
@@ -1678,7 +1680,6 @@ def _scan_player_trend(args):
                 a10 = sum(l10) / len(l10)
                 if a5 < min_avg:
                     continue
-                # Realistic benchmark line anchored near L10 average
                 line = max(0.5, math.floor(a10) - 0.5)
                 if sname == "3PM":
                     line = max(1.5, math.floor(a10) - 0.5)
@@ -1713,28 +1714,22 @@ def _scan_player_trend(args):
             pos = str(p.get("pos") or "").upper()
             vals = []
             sname = "REC YDS"
-            min_avg = 38.0
+            min_avg = 32.0
             if pos == "QB":
-                sname, min_avg = "PASS YDS", 180.0
-                for lbls, st, cname in norm_rows[:10]:
-                    if cname and "pass" not in cname and "CMP" not in lbls:
-                        continue
+                sname, min_avg = "PASS YDS", 160.0
+                for lbls, st, _ in norm_rows[:10]:
                     v = _val_from_row(lbls, st, ["PASS YDS", "YDS"])
                     if v is not None and v > 0:
                         vals.append(v)
             elif pos == "RB":
-                sname, min_avg = "RUSH YDS", 45.0
-                for lbls, st, cname in norm_rows[:10]:
-                    if cname and "rush" not in cname and "CAR" not in lbls:
-                        continue
+                sname, min_avg = "RUSH YDS", 38.0
+                for lbls, st, _ in norm_rows[:10]:
                     v = _val_from_row(lbls, st, ["RUSH YDS", "YDS"])
                     if v is not None:
                         vals.append(v)
             else:
-                sname, min_avg = "REC YDS", 38.0
-                for lbls, st, cname in norm_rows[:10]:
-                    if cname and "receiv" not in cname and "REC" not in lbls:
-                        continue
+                sname, min_avg = "REC YDS", 32.0
+                for lbls, st, _ in norm_rows[:10]:
                     v = _val_from_row(lbls, st, ["REC YDS", "YDS"])
                     if v is not None:
                         vals.append(v)
@@ -1919,20 +1914,24 @@ def api_cheatsheet(lg):
         })
     usage_boosts.sort(key=lambda u: len(u["out_players"]), reverse=True)
 
-    # Hot L5/L10 Player Trends (parallel sample up to 16 active slate players)
+    # Hot L5/L10 Player Trends (parallel sample up to 24 active slate players)
     sp = "basketball/nba" if lg_u == "NBA" else "football/nfl"
     candidates = []
     seen_ids = set()
-    # Pick 1-2 top players per active game team (prioritizing high-total games)
     ordered_teams = []
     for gs in game_spots:
         for t_ab in (gs["away"], gs["home"]):
             if t_ab and t_ab not in ordered_teams:
                 ordered_teams.append(t_ab)
+    per_tm_cap = 4 if len(ordered_teams) <= 8 else 2
     for tm in ordered_teams:
         t_list = players_by_tm.get(tm, [])
         if lg_u == "NFL":
-            t_list = [h for h in t_list if str(h.get("pos") or "").upper() in ("QB", "RB", "WR", "TE")]
+            pos_ord = {"QB": 0, "WR": 1, "RB": 2, "TE": 3}
+            t_list = sorted(
+                [h for h in t_list if str(h.get("pos") or "").upper() in pos_ord],
+                key=lambda h: pos_ord.get(str(h.get("pos") or "").upper(), 9),
+            )
         else:
             t_list = sorted(t_list, key=lambda h: (0 if h.get("starter") else 1, -float((h.get("stats") or {}).get("PTS", 0))))
         picked = 0
@@ -1943,14 +1942,14 @@ def api_cheatsheet(lg):
             seen_ids.add(pid)
             candidates.append((h, sp, lg_u, opp_by_tm.get(tm, "")))
             picked += 1
-            if picked >= 2 or len(candidates) >= 16:
+            if picked >= per_tm_cap or len(candidates) >= 24:
                 break
-        if len(candidates) >= 16:
+        if len(candidates) >= 24:
             break
 
     hot_trends = []
     if candidates:
-        with ThreadPoolExecutor(max_workers=8) as pool:
+        with ThreadPoolExecutor(max_workers=10) as pool:
             for res in pool.map(_scan_player_trend, candidates):
                 if res:
                     hot_trends.append(res)
