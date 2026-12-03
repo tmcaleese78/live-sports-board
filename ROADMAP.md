@@ -35,13 +35,14 @@
 	• Live Command Center Differentiators:
 		• Cross-Book Rooting Guide: aggregates all active slips by Game (sorted by dollars riding on each game) and by Player/Pick (showing every target across FanDuel, DraftKings, PrizePicks, Underdog, and Kalshi on one card).
 		• Live Pace Projections & "1 Leg Away" Sweat Alerts: projects final stats from live ESPN game clocks (Pace badges) and highlights multi-leg cards that are 1 leg away from cashing.
-		• Personal Performance Analytics: cumulative P&L SVG curve, ROI by platform, individual leg hit rates by stat type, Over/Under splits, and slip-size breakdowns.
+		• Personal Performance Analytics: cumulative P&L SVG curve, ROI by platform, individual leg hit rates by stat type, Over/Under splits, slip-size breakdowns, Strengths & Leaks auto-insights, interactive Monthly P&L Calendar, $/Units toggle (1u = $10 default), Individual Player & Team Success tables with sport filter, and 1-click CSV export.
+		• Pre-Bet Slip Health Check & "Tonight's Cheat Sheet" (/api/cheatsheet/<lg>): automatic draft slip health check in the Builder (flagging injuries, NBA B2B fatigue/rest edges, blowout risk, NFL/CFB weather & dome, and same-game correlations), plus a live NBA/NFL Tonight's Cheat Sheet modal highlighting Game Environment Spots, Injury Usage Boosts, and Hot L5/L10 Player Trends with 1-click L10 inspection and + Prop.
 		• 1-Tap Shareable Card Graphic Exporter (📸): client-side high-res dark-mode PNG bet card export with OMNISTATPRO.COM watermark and native mobile Web Share API / desktop PNG download.
 		• Pre-Bet Last 5 / Last 10 Prop Hit-Rate Checker: interactive L5/L10 hit rate, averages, and 10-game green/red bar chart inside the Player Profile modal (auto-prefilled when clicking any player leg on a card).
 		• 1-Leg-Away Hedge Calculator (⚖️ Hedge): built directly onto 1-leg-away active cards with Equal Guaranteed Profit, Break-Even Free Roll, and Custom Stake P&L comparison.
 		• Live NFL & NBA Injury Tracking (🏥 Injuries): cached league-wide ESPN injury reports (/api/injuries) surfacing OUT/IR/D/Q/DTD pills on Active Cards, Cross-Book Rooting Guide, and Bet Builder legs, an Active Cards Injury Watch alert banner, full beat-writer notes inside Player Profiles, and a searchable Live Injury Report modal (My Active Cards / NFL / NBA).
 		• Installable PWA: manifest.json + network-first service worker (sw.js) + 1-tap Install App prompt for native iOS/Android home-screen launch.
-		• Landing Page, Contact/Feedback & Private Admin Dashboard: high-converting dark-mode landing page for single-app and multi-app bettors, Feedback/Contact modal routing to info@omnistatpro.com, and private @omnistatpro.com Admin Dashboard with interactive hourly/daily visits line graph, peak-traffic highlight, visitor locations, recent visit history log, ?ref= campaign tracking, scans-by-book, feedback inbox, optional Supabase persistence, and signed-up users overview.
+		• Landing Page, Contact/Feedback & Private Admin Dashboard: high-converting dark-mode landing page for single-app and multi-app bettors showcasing all live features plus a dedicated "Coming Soon" roadmap section (MLB, NHL, more sportsbooks, Cash-Out vs. Ride, Live Alerts, TV Command Mode & Sweat Rooms), Feedback/Contact modal routing to info@omnistatpro.com, and private @omnistatpro.com Admin Dashboard.
 	• Mobile Portrait UX & Performance: 4-column single-row mobile nav bar (Cards, + Build, Scores, Stats), 57 KB Retina logo, O(1) player index, visibility-aware smart polling, and compact mobile Live Stats cards with category pills & Sort By dropdown (showing only players with accrued stats in the active column).
 • Hybrid Screenshot Slip Importer (web_live.py + templates/index.html):
 	• Primary parser: /api/parse-slip (gemini-3.5-flash-lite Vision AI with compact JPEG uploads, book-specific prompts, and model failover) extracting cost, payout, and structured legs (prop, spread, ml, total).
@@ -69,12 +70,6 @@
 		• Add non-affiliation disclaimer (NFL/NBA/NCAA & sportsbooks), 18+/21+ signup age confirmation, and Responsible Gaming footer notice (1-800-GAMBLER); stay strictly tracking-only (no affiliate links without state vendor registration).
 		• Lock down Supabase RLS so only the server-side Stripe webhook (service-role key) can modify is_pro, and add server-side rate limiting on /api/parse-slip.
 3. Future Product & Growth Additions:
-	• Analytics "Strengths & Leaks" + Monthly P&L Calendar + Unit Sizing & CSV Export:
-		• Plain-English auto-insights at the top of Analytics (best/worst slip sizes, O/U edges, hottest/coldest players & teams).
-		• Green/red monthly P&L calendar view, optional bankroll/unit-sizing toggle ($ vs. Units), and 1-click CSV export of settled history.
-	• Pre-Bet Slip Health Check & "Tonight's Cheat Sheet":
-		• Automatic slip health check on upload/build flagging injured/Q players, B2B fatigue, blowout risk, average L5/L10 hit rate, and same-game leg correlations.
-		• Daily "Tonight's Cheat Sheet" scanning active starters for hot L5/L10 streaks, B2B opponent spots, and injured-teammate usage boosts with 1-click + Prop.
 	• Live Sweat Superpowers — Cash-Out vs. Ride Evaluator, Browser Notifications & "TV / Big-Screen Mode":
 		• Cash-Out vs. Ride Evaluator beside the 1-Leg-Away Hedge Calculator comparing a sportsbook's live cash-out offer against live pace fair value & hedging.
 		• Opt-in PWA browser notifications for "Leg Hit!", "1 Leg Away!", "4+ Fouls!", pre-tipoff OUT/Q downgrades, and "Slip Cashed!".

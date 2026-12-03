@@ -912,6 +912,70 @@
     }
     .lp-feat-t { font-size: 14.5px; font-weight: 800; color: #f8fafc; margin-bottom: 4px; }
     .lp-feat-d { font-size: 12.5px; line-height: 1.45; color: #94a3b8; }
+    .lp-soon {
+      background: linear-gradient(155deg, rgba(16, 20, 30, 0.96), rgba(10, 13, 20, 0.98));
+      border: 1.5px solid rgba(29, 140, 248, 0.72); border-radius: 16px;
+      padding: 18px 18px 16px; margin-bottom: 20px; box-shadow: var(--shadow);
+    }
+    .lp-soon-hdr { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+    .lp-soon-badge {
+      display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 900;
+      text-transform: uppercase; letter-spacing: 0.06em; padding: 3px 10px; border-radius: 999px;
+      background: rgba(251, 146, 60, 0.16); color: #fdba74; border: 1px solid rgba(251, 146, 60, 0.45);
+    }
+    .lp-soon-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); }
+    .lp-soon-item {
+      background: rgba(15, 23, 42, 0.65); border: 1px solid rgba(56, 189, 248, 0.25);
+      border-radius: 12px; padding: 12px 13px;
+    }
+    .lp-soon-t { font-size: 13.5px; font-weight: 800; color: #f8fafc; margin-bottom: 4px; }
+    .lp-soon-d { font-size: 12px; line-height: 1.45; color: #94a3b8; }
+    /* Pre-Bet Slip Health Check & Cheat Sheet */
+    .sh-box {
+      margin: 12px 0 8px; padding: 12px 14px; border-radius: 12px;
+      background: linear-gradient(155deg, rgba(16, 20, 30, 0.95), rgba(10, 12, 18, 0.98));
+      border: 1.5px solid rgba(29, 140, 248, 0.65); box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+    }
+    .sh-hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+    .sh-badge {
+      font-size: 11px; font-weight: 900; padding: 3px 9px; border-radius: 999px; letter-spacing: 0.03em;
+    }
+    .sh-badge.ok { background: rgba(34, 197, 94, 0.16); color: #4ade80; border: 1px solid rgba(74, 222, 128, 0.45); }
+    .sh-badge.warn { background: rgba(245, 158, 11, 0.16); color: #fbbf24; border: 1px solid rgba(251, 191, 36, 0.45); }
+    .sh-badge.bad { background: rgba(239, 68, 68, 0.18); color: #fca5a5; border: 1px solid rgba(248, 113, 113, 0.55); }
+    .sh-list { display: flex; flex-direction: column; gap: 6px; }
+    .sh-row {
+      font-size: 12px; line-height: 1.4; padding: 6px 10px; border-radius: 8px; font-weight: 600;
+      border-left: 3px solid #38bdf8; background: rgba(15, 23, 42, 0.72); color: #e2e8f0;
+    }
+    .sh-row.bad { border-left-color: #ef4444; background: rgba(127, 29, 29, 0.25); color: #fecaca; }
+    .sh-row.warn { border-left-color: #f59e0b; background: rgba(120, 53, 15, 0.24); color: #fde68a; }
+    .sh-row.good { border-left-color: #22c55e; background: rgba(20, 83, 45, 0.24); color: #bbf7d0; }
+    .sh-row.info { border-left-color: #38bdf8; background: rgba(12, 74, 110, 0.24); color: #bae6fd; }
+    .cs-sec { margin-bottom: 18px; }
+    .cs-sec-t {
+      font-size: 13.5px; font-weight: 900; color: #f8fafc; letter-spacing: 0.03em;
+      text-transform: uppercase; margin: 0 0 10px; display: flex; align-items: center; gap: 6px;
+    }
+    .cs-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
+    .cs-card {
+      background: rgba(15, 19, 28, 0.94); border: 1px solid rgba(29, 140, 248, 0.45);
+      border-radius: 12px; padding: 11px 12px;
+    }
+    .cs-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+    .cs-tag {
+      font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 6px;
+      background: rgba(56, 189, 248, 0.14); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+    .cs-tag.hot { background: rgba(251, 146, 60, 0.16); color: #fdba74; border-color: rgba(251, 146, 60, 0.45); }
+    .cs-tag.good { background: rgba(34, 197, 94, 0.16); color: #86efac; border-color: rgba(74, 222, 128, 0.4); }
+    .cs-tag.warn { background: rgba(245, 158, 11, 0.16); color: #fde68a; border-color: rgba(251, 191, 36, 0.42); }
+    .cs-trow {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 9px 11px; border-radius: 10px; background: rgba(15, 19, 28, 0.92);
+      border: 1px solid rgba(29, 140, 248, 0.35); margin-bottom: 7px;
+    }
+    .cs-trow:hover { border-color: rgba(56, 189, 248, 0.72); }
     .lp-footer {
       margin-top: 26px; padding: 16px 20px;
       background: linear-gradient(180deg, #14171f, #0d0f14);
@@ -1087,7 +1151,10 @@
          ====================================================================== -->
     <div id="view-build" style="display:none;margin-top:16px">
       <div class="builder">
-        <h2 style="margin-top:0">Create Custom Bet Card</h2>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+          <h2 style="margin:0">Create Custom Bet Card</h2>
+          <button class="pill" style="border-color:rgba(251,146,60,0.65);color:#fdba74;padding:6px 12px;font-size:12.5px" onclick="openCheatSheetModal()">🔥 Tonight's Cheat Sheet</button>
+        </div>
       <div id="slip-dropzone" style="border:1.5px dashed rgba(56,189,248,0.45);background:rgba(15,23,42,0.65);border-radius:12px;padding:12px 14px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
         <div>
           <div style="font-size:13.5px;font-weight:800;color:#38bdf8;margin-bottom:4px">1-Click Screenshot Slip Importer</div>
@@ -1176,6 +1243,7 @@
           <button class="btn-primary" onclick="saveCard()">Save Card to Tracker</button>
           <button id="b-cancel-edit" class="pill" style="display:none;border-color:rgba(248,113,113,0.45);color:#f87171" onclick="cancelEdit()">Cancel Edit</button>
         </div>
+        <div id="draft-health" style="display:none"></div>
         <div id="draft-legs"></div>
       </div>
     </div>
@@ -1229,6 +1297,21 @@
         <p style="color:var(--muted);font-size:13px;margin-top:0">Signed in as <strong id="auth-user-email" style="color:#38bdf8"></strong>. Your bet cards sync automatically across devices.</p>
         <button class="pill" style="width:100%;padding:10px;margin-top:10px;border-color:#ef4444;color:#f87171" onclick="handleLogout()">Sign Out</button>
       </div>
+    </div>
+  </div>
+
+  <div class="modal-bg" id="cheatsheet-modal" onclick="if(event.target===this)closeCheatSheetModal()">
+    <div class="modal-box" style="max-width:840px">
+      <div class="modal-hdr">
+        <strong style="font-size:17px;color:#f8fafc">🔥 Tonight's Cheat Sheet</strong>
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+          <button class="pill active" data-cslg="NBA" onclick="setCheatSheetLeague('NBA')" style="padding:5px 11px;font-size:12px">NBA</button>
+          <button class="pill" data-cslg="NFL" onclick="setCheatSheetLeague('NFL')" style="padding:5px 11px;font-size:12px">NFL</button>
+          <button class="pill" style="padding:5px 10px;font-size:12px;border-color:rgba(56,189,248,0.5);color:#38bdf8" onclick="loadCheatSheet(true)">↻ Refresh</button>
+          <button class="pill" onclick="closeCheatSheetModal()">✕ Close</button>
+        </div>
+      </div>
+      <div id="cs-body" style="color:var(--muted);font-size:13px">Loading tonight's slate spots, injury boosts, and hot L5/L10 trends...</div>
     </div>
   </div>
 
@@ -2959,9 +3042,10 @@
             <span class="lp-tag is-green">🔒 Zero Passwords</span>
             <span class="lp-tag">⚡ Live in 2 Seconds</span>
             <span class="lp-tag">📱 1 App or Multiple</span>
+            <span class="lp-tag">🏀 NBA · 🏈 NFL · CFB</span>
           </div>
           <h1 class="lp-title">Bet on One App or Multiple — Track Every Slip Better. <span>One Live Command Center.</span></h1>
-          <p class="lp-sub">Whether you stick to a single platform or juggle FanDuel, DraftKings, PrizePicks, Underdog, and Kalshi, snap a screenshot of any slip for live pace projections, injury updates, a 1-leg-away hedge calculator, and real P&amp;L analytics your betting app will never show you—with zero sportsbook passwords.</p>
+          <p class="lp-sub">Whether you stick to a single platform or juggle FanDuel, DraftKings, PrizePicks, Underdog, and Kalshi, snap a screenshot of any slip for minutes-aware live pace, NBA foul-trouble &amp; blowout alerts, Tonight's Cheat Sheet, Pre-Bet Slip Health Checks, a 1-leg-away hedge calculator, and real P&amp;L analytics your betting app will never show you—with zero sportsbook passwords.</p>
           <div class="lp-books">
             <span style="font-size:11px;font-weight:800;color:#94a3b8;text-transform:uppercase;letter-spacing:0.05em;margin-right:4px">Works with:</span>
             <span class="book-badge bk-fd">FanDuel</span>
@@ -2978,6 +3062,7 @@
                  ${!currentUser ? `<button class="pill" style="padding:10px 16px;border-color:rgba(29,140,248,0.65);color:#f8fafc" onclick="openAuthModal()">Sign In / Sync Devices</button>` : ''}`
             }
             <button class="pill" style="padding:10px 15px;color:#ffffff" onclick="setTab('build')">+ Build Manually</button>
+            <button class="pill" style="padding:10px 15px;border-color:rgba(251,146,60,0.65);color:#fdba74" onclick="openCheatSheetModal()">🔥 Tonight's Cheat Sheet</button>
           </div>
         </section>
 
@@ -2985,12 +3070,12 @@
           <div class="lp-split-card is-single">
             <div class="lp-split-tag">Playing on 1 App?</div>
             <div class="lp-split-t">Way Better Than Your Betting App's Built-In Tracker</div>
-            <div class="lp-split-d">Sportsbooks hide your real ROI and weak spots. Upgrade your game-day screen with live pace projections, L5/L10 prop hit-rate charts, injury updates &amp; outlook, a 1-leg-away hedge calculator, and permanent P&amp;L analytics by stat type.</div>
+            <div class="lp-split-d">Sportsbooks hide your real ROI and weak spots. Upgrade your game-day screen with minutes-aware live pace, NBA foul-trouble &amp; blowout badges, L5/L10 hit-rate charts, Pre-Bet Slip Health Checks, a 1-leg-away hedge calculator, and permanent Strengths &amp; Leaks P&amp;L analytics.</div>
           </div>
           <div class="lp-split-card is-multi">
             <div class="lp-split-tag">Playing on Multiple Apps?</div>
             <div class="lp-split-t">Every Sportsbook, DFS Pick'em &amp; Kalshi on One Screen</div>
-            <div class="lp-split-d">Stop flipping between multiple apps on game day. Combine FanDuel, DraftKings, PrizePicks, Underdog, and Kalshi into one unified Cross-Book Rooting Guide showing total dollars riding on every game and player.</div>
+            <div class="lp-split-d">Stop flipping between multiple apps on game day. Combine FanDuel, DraftKings, PrizePicks, Underdog, and Kalshi into one unified Cross-Book Rooting Guide showing total dollars riding on every game and player, drag-and-drop card order, and automatic end-of-day archiving.</div>
           </div>
         </section>
 
@@ -2998,17 +3083,17 @@
           <div class="lp-step">
             <div class="lp-step-num">STEP 01</div>
             <div class="lp-step-t">Snap a Screenshot</div>
-            <div class="lp-step-d">Never hand over sportsbook passwords or 2FA codes. Just upload a bet slip screenshot straight from your phone.</div>
+            <div class="lp-step-d">Never hand over sportsbook passwords or 2FA codes. Upload a slip screenshot straight from your phone or check Tonight's Cheat Sheet before you bet.</div>
           </div>
           <div class="lp-step">
             <div class="lp-step-num">STEP 02</div>
             <div class="lp-step-t">2-Second Vision AI Scan</div>
-            <div class="lp-step-d">Instantly extracts every player, stat, Over/Under arrow, cost, and payout across sportsbooks, DFS, and Kalshi.</div>
+            <div class="lp-step-d">Instantly extracts every player, Over/Under line, NBA specialty prop (DD, TD3, Stocks, Fantasy), cost &amp; payout—and runs a Pre-Bet Slip Health Check.</div>
           </div>
           <div class="lp-step">
             <div class="lp-step-num">STEP 03</div>
-            <div class="lp-step-t">Track, Research &amp; Optimize</div>
-            <div class="lp-step-d">Follow live pace projections, injury watch alerts, L5/L10 hit rates, 1-leg-away hedge math, and automatic P&amp;L analytics.</div>
+            <div class="lp-step-t">Sweat Live &amp; Find Your Edge</div>
+            <div class="lp-step-d">Follow live pace, foul trouble, injury alerts, 1-leg-away hedge math, and automatic P&amp;L Calendar, Unit Sizing &amp; Strengths/Leaks analytics.</div>
           </div>
         </section>
 
@@ -3024,14 +3109,24 @@
             </thead>
             <tbody>
               <tr>
-                <td><strong>Real P&amp;L curve, ROI &amp; hit rate by stat type</strong></td>
+                <td><strong>Real P&amp;L Calendar, Strengths &amp; Leaks, Units &amp; CSV Export</strong></td>
                 <td class="lp-us">✓ Automatic &amp; Permanent</td>
                 <td class="lp-them">✕ Hidden by Sportsbooks</td>
               </tr>
               <tr>
-                <td><strong>1-Leg-Away Hedge Calc, L5/L10 Hit Rates &amp; Injuries</strong></td>
+                <td><strong>Live NBA &amp; NFL Sweat Intel (Pace, Fouls, Blowouts, B2B, Weather)</strong></td>
+                <td class="lp-us">✓ Built for Live Game Day</td>
+                <td class="lp-them">✕ Basic Box Scores / Post-Game Only</td>
+              </tr>
+              <tr>
+                <td><strong>Tonight's Cheat Sheet, L5/L10 Splits &amp; Slip Health Check</strong></td>
                 <td class="lp-us">✓ Built-In Free</td>
-                <td class="lp-them">✕ Lowball Cash-Outs / Separate Apps</td>
+                <td class="lp-them">✕ Paid Add-Ons / Separate Apps</td>
+              </tr>
+              <tr>
+                <td><strong>1-Leg-Away Hedge Calculator &amp; Live Injury Outlook</strong></td>
+                <td class="lp-us">✓ Instant Math &amp; Usage Alerts</td>
+                <td class="lp-them">✕ Lowball Cash-Outs / Late Scratches</td>
               </tr>
               <tr>
                 <td><strong>Sportsbook passwords required?</strong></td>
@@ -3043,44 +3138,62 @@
                 <td class="lp-us">✓ Sportsbooks + DFS + Kalshi</td>
                 <td class="lp-them">✕ Fragmented / Limited</td>
               </tr>
-              <tr>
-                <td><strong>Cross-Book Rooting Guide &amp; Live Pace</strong></td>
-                <td class="lp-us">✓ Built for Live Game Day</td>
-                <td class="lp-them">✕ Post-Game Accounting Only</td>
-              </tr>
-              <tr>
-                <td><strong>Try instantly without an account</strong></td>
-                <td class="lp-us">✓ Start Free in 5 Seconds</td>
-                <td class="lp-them">✕ Account &amp; Sync Wall</td>
-              </tr>
             </tbody>
           </table>
         </section>
 
         <section class="lp-feats">
           <div class="lp-feat">
-            <div class="lp-feat-t">📊 Real P&amp;L &amp; Edge Analytics</div>
-            <div class="lp-feat-d">Settled slips lock in permanently to track your cumulative P&amp;L curve, ROI by platform, hit rate by stat type, Over/Under splits, and slip-size results.</div>
+            <div class="lp-feat-t">📷 2-Second Vision AI Slip Scanner</div>
+            <div class="lp-feat-d">Upload screenshots from FanDuel, DraftKings, PrizePicks, Underdog, or Kalshi with zero passwords. Supports Player Props, Spreads, Moneylines, Totals, Double-Doubles, Triple-Doubles, Stocks, Turnovers &amp; Fantasy Score.</div>
           </div>
           <div class="lp-feat">
-            <div class="lp-feat-t">🔥 Live Pace &amp; ⚖️ Hedge Calculator</div>
-            <div class="lp-feat-d">Real-time stat projections from the game clock, audio hit chimes, and an instant 1-Leg-Away Hedge Calculator to lock in guaranteed profit.</div>
+            <div class="lp-feat-t">🔥 Live NBA &amp; NFL Sweat Intelligence</div>
+            <div class="lp-feat-d">Minutes-aware live pace projections, NBA Foul Trouble (PF), live Minutes &amp; FG/3P splits, Blowout Risk &amp; DNP badges, audio hit chimes, and an instant 1-Leg-Away Hedge Calculator to lock in profit.</div>
           </div>
           <div class="lp-feat">
-            <div class="lp-feat-t">📈 Pre-Bet L5 / L10 Hit-Rate Charts</div>
-            <div class="lp-feat-d">Tap any player to inspect their Last 5 &amp; Last 10 hit rate, averages, and color-coded game bars against any custom Over/Under line before betting.</div>
+            <div class="lp-feat-t">🛡️ Pre-Bet Research, Slip Health &amp; Cheat Sheet</div>
+            <div class="lp-feat-d">Inspect L5/L10 hit-rate bar charts, Home/Away splits, NBA Minutes trends, and game O/U banners—plus Tonight's Cheat Sheet and an automatic Slip Health Check for injuries, B2B fatigue, weather &amp; correlations.</div>
           </div>
           <div class="lp-feat">
-            <div class="lp-feat-t"><svg width="12" height="12" viewBox="0 0 12 12" style="vertical-align:-1px;margin-right:5px;flex-shrink:0" aria-hidden="true"><path d="M4.5 1h3v3.5H11v3H7.5V11h-3V7.5H1v-3h3.5V1z" fill="#ef4444"/></svg>Live Injury Watch &amp; Outlook</div>
-            <div class="lp-feat-d">Automatic OUT/Q/D badges right on your active slips and builder, plus full injury updates and outlook notes so a late scratch never surprises you.</div>
+            <div class="lp-feat-t">🎯 Cross-Book Rooting Guide &amp; Live Scoreboard</div>
+            <div class="lp-feat-d">See total dollars riding on every game and player across all apps, NBA Back-to-Back (B2B) badges, NFL/CFB Dome &amp; kickoff weather alerts, drag-and-drop card reordering, and hands-free Auto-Archive.</div>
           </div>
           <div class="lp-feat">
-            <div class="lp-feat-t">🎯 Cross-Book Rooting Guide</div>
-            <div class="lp-feat-d">See total dollars riding on every game and player across one app or multiple—so you always know which game to watch next.</div>
+            <div class="lp-feat-t"><svg width="12" height="12" viewBox="0 0 12 12" style="vertical-align:-1px;margin-right:5px;flex-shrink:0" aria-hidden="true"><path d="M4.5 1h3v3.5H11v3H7.5V11h-3V7.5H1v-3h3.5V1z" fill="#ef4444"/></svg>Live Injury Watch &amp; Usage Boosts</div>
+            <div class="lp-feat-d">Automatic OUT/IR/D/Q badges directly on active slips and the builder, clickable teammate injury callouts, return timelines, and slate-wide usage boost alerts when stars sit.</div>
           </div>
           <div class="lp-feat">
-            <div class="lp-feat-t">📸 Card Graphics &amp; Live Share Links</div>
-            <div class="lp-feat-d">Export clean dark-mode PNG slip graphics in 1 tap, send live read-only sweat links to friends, and install straight to your home screen.</div>
+            <div class="lp-feat-t">📊 Edge Analytics, P&amp;L Calendar &amp; Share Cards</div>
+            <div class="lp-feat-d">Strengths &amp; Leaks auto-insights, interactive Monthly P&amp;L Calendar, $/Units toggle, Individual Player &amp; Team hit-rate tables, 1-click CSV export, and clean dark-mode PNG slip graphics.</div>
+          </div>
+        </section>
+
+        <section class="lp-soon">
+          <div class="lp-soon-hdr">
+            <div>
+              <h2 style="margin:0;font-size:18px;color:#f8fafc">Coming Soon on OmniStatPro</h2>
+              <div style="font-size:12.5px;color:#94a3b8;margin-top:3px">We ship fast based on real bettor feedback. Here is what is up next on our roadmap:</div>
+            </div>
+            <span class="lp-soon-badge">🚀 Actively Building</span>
+          </div>
+          <div class="lp-soon-grid">
+            <div class="lp-soon-item">
+              <div class="lp-soon-t">⚾ MLB &amp; 🏒 NHL Expansion</div>
+              <div class="lp-soon-d">Year-round live tracking, pace projections, L5/L10 charts &amp; Cheat Sheets for MLB (Total Bases, Strikeouts, Hits, HRs) and NHL (Shots on Goal, Points, Saves).</div>
+            </div>
+            <div class="lp-soon-item">
+              <div class="lp-soon-t">🏦 More Legal Sportsbooks</div>
+              <div class="lp-soon-d">Expanded Vision AI slip scanning, custom platform filters, and dedicated badges for BetMGM, Caesars, bet365, ESPN BET &amp; Fanatics Sportsbook.</div>
+            </div>
+            <div class="lp-soon-item">
+              <div class="lp-soon-t">💰 Cash-Out vs. Ride &amp; Live Alerts</div>
+              <div class="lp-soon-d">True fair-value math to test sportsbook cash-out offers in real time, plus opt-in browser notifications for Leg Hits, 1-Leg-Away &amp; NBA 4+ Foul Trouble.</div>
+            </div>
+            <div class="lp-soon-item">
+              <div class="lp-soon-t">📺 TV Command Mode &amp; Sweat Rooms</div>
+              <div class="lp-soon-d">Lean-back big-screen / iPad game-day view, upgraded 9:16 social-ready Share graphics, and live multiplayer Group Sweat Rooms with friends.</div>
+            </div>
           </div>
         </section>` : '';
 
@@ -3092,6 +3205,7 @@
             <button class="pill ${curCardView === 'rooting' ? 'active' : ''}" onclick="setCardView('rooting')">Rooting Guide</button>
             <button class="pill ${curCardView === 'history' ? 'active' : ''}" onclick="setCardView('history')">Settled History (${historyAll.length})</button>
             <button class="pill ${curCardView === 'analytics' ? 'active' : ''}" onclick="setCardView('analytics')">Analytics</button>
+            <button class="pill" style="border-color:rgba(251,146,60,0.65);color:#fdba74" onclick="openCheatSheetModal()">🔥 Cheat Sheet</button>
             <button class="pill" style="${activeInjuries.length ? 'border-color:rgba(248,113,113,0.55);color:#fca5a5' : ''}" onclick="openInjuriesModal('${activeInjuries.length ? 'MY' : 'NFL'}')"><svg width="12" height="12" viewBox="0 0 12 12" style="vertical-align:-1px;margin-right:5px;flex-shrink:0" aria-hidden="true"><path d="M4.5 1h3v3.5H11v3H7.5V11h-3V7.5H1v-3h3.5V1z" fill="#ef4444"/></svg>Injuries${injCntBadge}</button>
           </div>
           <button class="btn-upload" style="padding:8px 15px;font-size:13px" onclick="triggerQuickSlipUpload()">📷 Upload Bet Slip</button>
@@ -3835,6 +3949,188 @@
             <button class="pill" style="padding:4px 10px;font-size:12px;border-color:rgba(248,113,113,0.45);color:#f87171" onclick="draftLegs.splice(${i},1);renderDraft()">Remove</button>
           </div></div>`;
       }).join('');
+      renderDraftHealth();
+    }
+
+    function _parseOddsMeta(oddsStr) {
+      const txt = String(oddsStr || '');
+      const mOu = txt.match(/O\/U\s*([0-9]+(?:\.[0-9]+)?)/i);
+      const ou = mOu ? parseFloat(mOu[1]) : null;
+      const left = txt.split('|')[0].trim();
+      const mSp = left.match(/([A-Z]{2,4})\s*([+-]?\d+(?:\.\d+)?)/);
+      const fav = mSp ? mSp[1].toUpperCase() : '';
+      const spreadVal = mSp ? parseFloat(mSp[2]) : null;
+      const spreadAbs = spreadVal !== null && !isNaN(spreadVal) ? Math.abs(spreadVal) : null;
+      return { ou, fav, spreadVal, spreadAbs, spreadTxt: mSp ? `${mSp[1]} ${mSp[2]}` : '' };
+    }
+
+    function renderDraftHealth() {
+      const box = document.getElementById('draft-health');
+      if (!box) return;
+      if (!draftLegs || !draftLegs.length) {
+        box.style.display = 'none';
+        box.innerHTML = '';
+        return;
+      }
+      const flags = [];
+      const seenKeys = new Set();
+      const pushFlag = (sev, key, msg) => {
+        if (seenKeys.has(key)) return;
+        seenKeys.add(key);
+        flags.push({ sev, msg });
+      };
+
+      const gameGroups = {};
+      const playerCounts = {};
+
+      draftLegs.forEach(l => {
+        const sp = String(l.sport || 'NFL').toUpperCase();
+        const games = (liveData.games && liveData.games[sp]) || [];
+        let tm = '';
+        let pos = '';
+        let g = null;
+
+        if (l.type === 'prop' && l.player) {
+          const pKey = String(l.player).trim().toLowerCase();
+          playerCounts[pKey] = (playerCounts[pKey] || { name: l.player, count: 0 });
+          playerCounts[pKey].count++;
+
+          // 1. Injury check
+          const inj = getPlayerInjury(sp, l.player);
+          if (inj && inj.abbr) {
+            const cd = String(inj.abbr).toUpperCase();
+            const det = [inj.type, inj.status].filter(Boolean).join(' · ');
+            if (cd === 'OUT' || cd === 'IR' || cd === 'D') {
+              pushFlag('bad', `inj:${pKey}`, `🚨 Injury Alert: <strong>${escInj(l.player)}</strong> is <strong>${escInj(cd)}</strong>${det ? ` (${escInj(det)})` : ''}.`);
+            } else if (cd === 'Q' || cd === 'DTD') {
+              pushFlag('warn', `inj:${pKey}`, `⚠️ Status Watch: <strong>${escInj(l.player)}</strong> is <strong>${escInj(cd)}</strong>${det ? ` (${escInj(det)})` : ''} — check pre-game status.`);
+            }
+          }
+
+          const lp = (livePlayerIndex[sp] && livePlayerIndex[sp].get(pKey))
+            || (livePlayerIndex.NBA && livePlayerIndex.NBA.get(pKey))
+            || (livePlayerIndex.NFL && livePlayerIndex.NFL.get(pKey));
+          if (lp) {
+            tm = String(lp.team || '').toUpperCase();
+            pos = String(lp.pos || '').toUpperCase();
+          }
+          if (tm) {
+            g = games.find(x => String(x.away || '').toUpperCase() === tm || String(x.home || '').toUpperCase() === tm) || null;
+          }
+        } else if (l.type === 'total' && l.game) {
+          g = matchGameByString(games, l.game);
+        } else if ((l.type === 'ml' || l.type === 'spread') && l.team) {
+          const tLow = String(l.team).trim().toLowerCase();
+          g = games.find(x =>
+            String(x.away || '').toLowerCase() === tLow ||
+            String(x.home || '').toLowerCase() === tLow ||
+            String(x.away_full || '').toLowerCase().includes(tLow) ||
+            String(x.home_full || '').toLowerCase().includes(tLow)
+          ) || null;
+          if (g) {
+            tm = (String(g.away || '').toLowerCase() === tLow || String(g.away_full || '').toLowerCase().includes(tLow))
+              ? String(g.away || '').toUpperCase()
+              : String(g.home || '').toUpperCase();
+          }
+        }
+
+        if (g) {
+          const gKey = `${sp}:${g.id || (g.away + '@' + g.home)}`;
+          const odds = _parseOddsMeta(g.odds);
+          if (!gameGroups[gKey]) gameGroups[gKey] = { sp, g, odds, legs: [] };
+          gameGroups[gKey].legs.push({ leg: l, tm, pos });
+
+          const isOver = (l.ou || 'Over') === 'Over';
+
+          // 2. NBA B2B & Blowout check
+          if (sp === 'NBA') {
+            if (tm) {
+              const isAway = tm === String(g.away || '').toUpperCase();
+              const teamB2B = isAway ? !!g.b2b_away : !!g.b2b_home;
+              const oppB2B = isAway ? !!g.b2b_home : !!g.b2b_away;
+              if (teamB2B && (l.type !== 'prop' || isOver)) {
+                pushFlag('warn', `b2b_tm:${tm}`, `⚡ Back-to-Back Fatigue: <strong>${escInj(tm)}</strong> played yesterday — watch minutes/legs for ${escInj(l.player || l.team)}.`);
+              } else if (oppB2B && (l.type !== 'prop' || isOver)) {
+                pushFlag('good', `b2b_opp:${tm}`, `💤 Rest Edge: <strong>${escInj(l.player || l.team)}</strong> faces an opponent on a Back-to-Back.`);
+              }
+            }
+            if (odds.spreadAbs !== null && odds.spreadAbs >= 11.5 && l.type === 'prop' && isOver) {
+              pushFlag('warn', `blowout:${gKey}`, `⚠️ Blowout Watch (${escInj(g.away)} @ ${escInj(g.home)}, ${escInj(odds.spreadTxt)}) — starters could sit late in Q4.`);
+            }
+          }
+
+          // 3. NFL / CFB Weather & Dome check
+          if ((sp === 'NFL' || sp === 'CFB') && g.wx) {
+            if (g.wx.alert) {
+              pushFlag('warn', `wx:${gKey}`, `${escInj(g.wx.icon || '🌬️')} Weather Alert in <strong>${escInj(g.away)} @ ${escInj(g.home)}</strong>: ${escInj(g.wx.text)} (${escInj(g.wx.desc || 'outdoor conditions')}).`);
+            } else if (g.wx.indoor && isOver) {
+              pushFlag('good', `dome:${gKey}`, `🏟️ Indoor Dome (${escInj(g.away)} @ ${escInj(g.home)}) — clean passing & scoring conditions.`);
+            }
+          }
+
+          // 4. NFL RB Rush Over on Heavy Underdog
+          if (sp === 'NFL' && l.type === 'prop' && isOver && (l.stat === 'RUSH YDS' || l.stat === 'RUSH ATT') && tm && odds.fav && odds.fav !== tm && odds.spreadAbs >= 7) {
+            pushFlag('warn', `rb_dog:${l.player}`, `📉 Script Risk: <strong>${escInj(l.player)}</strong> ${escInj(l.stat)} Over on a heavy underdog (${escInj(odds.spreadTxt)}) — trailing teams pass more.`);
+          }
+        }
+      });
+
+      // 5. Same-Player Multi-Leg Stack
+      Object.values(playerCounts).forEach(pc => {
+        if (pc.count >= 2) {
+          pushFlag('info', `multi_p:${pc.name.toLowerCase()}`, `🔗 Same-Player Stack: <strong>${escInj(pc.name)}</strong> appears in ${pc.count} legs — high upside, but tied to one player's minutes & health.`);
+        }
+      });
+
+      // 6. Same-Game Correlation Check
+      Object.entries(gameGroups).forEach(([gKey, grp]) => {
+        if (grp.legs.length < 2) return;
+        const { sp, g, odds, legs } = grp;
+        const hasUnderTotal = legs.some(x => x.leg.type === 'total' && x.leg.ou === 'Under');
+        const overScoringProps = legs.filter(x => x.leg.type === 'prop' && (x.leg.ou || 'Over') === 'Over' && !['TO', 'STL', 'BLK', 'STL+BLK'].includes(x.leg.stat));
+        if (hasUnderTotal && overScoringProps.length > 0) {
+          pushFlag('warn', `corr_conflict:${gKey}`, `⚔️ Conflicting Correlation in <strong>${escInj(g.away)} @ ${escInj(g.home)}</strong>: Game Under paired with ${overScoringProps.length} Over scoring prop${overScoringProps.length > 1 ? 's' : ''}.`);
+        }
+
+        if (sp === 'NFL') {
+          const qbPassOvers = legs.filter(x => x.leg.type === 'prop' && (x.leg.ou || 'Over') === 'Over' && ['PASS YDS', 'PASS TD', 'COMP'].includes(x.leg.stat));
+          const passCatchOvers = legs.filter(x => x.leg.type === 'prop' && (x.leg.ou || 'Over') === 'Over' && ['REC', 'REC YDS', 'REC TD', 'TD'].includes(x.leg.stat));
+          qbPassOvers.forEach(qb => {
+            const mate = passCatchOvers.find(wr => wr.tm && qb.tm && wr.tm === qb.tm && wr.leg.player !== qb.leg.player);
+            if (mate) {
+              pushFlag('good', `corr_nfl:${qb.tm}`, `🔗 Positive NFL Stack: <strong>${escInj(qb.leg.player)}</strong> + <strong>${escInj(mate.leg.player)}</strong> (${escInj(qb.tm)}) positively correlate.`);
+            }
+          });
+        } else if (sp === 'NBA' && odds.ou !== null && odds.ou >= 232 && overScoringProps.length >= 2) {
+          pushFlag('good', `corr_nba:${gKey}`, `🔥 High-Pace NBA Stack: ${overScoringProps.length} Over legs in <strong>${escInj(g.away)} @ ${escInj(g.home)}</strong> (O/U ${odds.ou}).`);
+        }
+      });
+
+      const badCnt = flags.filter(f => f.sev === 'bad').length;
+      const warnCnt = flags.filter(f => f.sev === 'warn').length;
+      const sevOrder = { bad: 0, warn: 1, good: 2, info: 3 };
+      flags.sort((a, b) => (sevOrder[a.sev] ?? 9) - (sevOrder[b.sev] ?? 9));
+
+      const badgeCls = badCnt > 0 ? 'bad' : (warnCnt > 0 ? 'warn' : 'ok');
+      const badgeTxt = badCnt > 0
+        ? `🚨 ${badCnt} High Risk${warnCnt ? ` · ${warnCnt} Caution` : ''}`
+        : (warnCnt > 0 ? `⚠️ ${warnCnt} Risk Flag${warnCnt === 1 ? '' : 's'}` : '✅ Clean Slip');
+
+      const rowsHtml = flags.length
+        ? flags.map(f => `<div class="sh-row ${f.sev}">${f.msg}</div>`).join('')
+        : `<div class="sh-row good">No injury flags, B2B fatigue, severe weather, or conflicting same-game correlations detected across your ${draftLegs.length} leg${draftLegs.length === 1 ? '' : 's'}.</div>`;
+
+      box.style.display = 'block';
+      box.innerHTML = `<div class="sh-box">
+        <div class="sh-hdr">
+          <div style="font-size:13px;font-weight:900;color:#f8fafc;display:flex;align-items:center;gap:7px">
+            <span>🛡️ Pre-Bet Slip Health Check</span>
+            <span style="font-size:11.5px;font-weight:700;color:var(--muted)">(${draftLegs.length} leg${draftLegs.length === 1 ? '' : 's'})</span>
+          </div>
+          <span class="sh-badge ${badgeCls}">${badgeTxt}</span>
+        </div>
+        <div class="sh-list">${rowsHtml}</div>
+      </div>`;
     }
     /* ========================================================================
        6. 1-CLICK SCREENSHOT SLIP IMPORTER (PASTE, OCR & IMAGE ENHANCEMENT)
@@ -6235,6 +6531,152 @@
       }
     }
 
+    let _curCsLg = 'NBA';
+    const _csCache = {};
+
+    function openCheatSheetModal(lg) {
+      const nbaLive = ((liveData.games && liveData.games.NBA) || []).length;
+      const nflLive = ((liveData.games && liveData.games.NFL) || []).length;
+      _curCsLg = lg || (nbaLive > 0 ? 'NBA' : (nflLive > 0 ? 'NFL' : _curCsLg));
+      document.querySelectorAll('[data-cslg]').forEach(b => b.classList.toggle('active', b.dataset.cslg === _curCsLg));
+      document.getElementById('cheatsheet-modal').classList.add('open');
+      loadCheatSheet(false);
+    }
+
+    function closeCheatSheetModal() {
+      document.getElementById('cheatsheet-modal').classList.remove('open');
+    }
+
+    function setCheatSheetLeague(lg) {
+      _curCsLg = lg;
+      document.querySelectorAll('[data-cslg]').forEach(b => b.classList.toggle('active', b.dataset.cslg === lg));
+      loadCheatSheet(false);
+    }
+
+    async function loadCheatSheet(forceRefresh = false) {
+      const lg = _curCsLg;
+      const body = document.getElementById('cs-body');
+      if (!body) return;
+      if (!forceRefresh && _csCache[lg]) {
+        renderCheatSheet(_csCache[lg]);
+        return;
+      }
+      body.innerHTML = `<div style="padding:18px 6px;color:var(--muted)">Scanning ${lg} slate environment, injury usage boosts, and L5/L10 player trends...</div>`;
+      try {
+        const res = await fetch(`/api/cheatsheet/${lg}${forceRefresh ? '?refresh=1' : ''}`);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        _csCache[lg] = data;
+        if (_curCsLg === lg) renderCheatSheet(data);
+      } catch (e) {
+        if (_curCsLg === lg) body.innerHTML = `<p style="color:#f87171">Could not load ${lg} Cheat Sheet right now. Tap Refresh to try again.</p>`;
+      }
+    }
+
+    function renderCheatSheet(data) {
+      const body = document.getElementById('cs-body');
+      if (!body || !data) return;
+      const lg = data.league || _curCsLg;
+      const spots = data.game_spots || [];
+      const boosts = data.usage_boosts || [];
+      const trends = data.hot_trends || [];
+
+      const spotsHtml = spots.length ? `<div class="cs-grid">${spots.slice(0, 6).map(g => {
+        const l0 = g.lg0 ? `<img src="${g.lg0}" style="width:20px;height:20px;object-fit:contain;vertical-align:middle;margin-right:4px">` : '';
+        const l1 = g.lg1 ? `<img src="${g.lg1}" style="width:20px;height:20px;object-fit:contain;vertical-align:middle;margin-right:4px">` : '';
+        const tagsHtml = (g.tags || []).length
+          ? `<div class="cs-tags">${g.tags.map(t => `<span class="cs-tag ${t.tone || ''}">${escInj(t.label)}</span>`).join('')}</div>`
+          : `<div class="cs-tags"><span class="cs-tag">Standard Environment</span></div>`;
+        return `<div class="cs-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+            <div style="font-size:13.5px;font-weight:900;color:#f8fafc">${l0}${escInj(g.away)} <span style="color:var(--muted);font-weight:700">@</span> ${l1}${escInj(g.home)}</div>
+            <span style="font-size:11px;font-weight:700;color:#94a3b8">${escInj(g.status || '')}</span>
+          </div>
+          ${g.odds ? `<div style="font-size:11.5px;color:#38bdf8;font-weight:700;margin-top:4px">${escInj(g.odds)}</div>` : ''}
+          ${tagsHtml}
+        </div>`;
+      }).join('')}</div>` : `<div style="color:var(--muted);font-size:12.5px">No ${lg} games on the active slate right now.</div>`;
+
+      const boostsHtml = boosts.length ? `<div class="cs-grid">${boosts.slice(0, 6).map(u => {
+        const lgImg = u.logo ? `<img src="${u.logo}" style="width:20px;height:20px;object-fit:contain;vertical-align:middle;margin-right:5px">` : '';
+        const outsHtml = (u.out_players || []).map(o =>
+          `<span class="inj-pill ${injPillClass(o.code)}" style="margin-right:4px">${escInj(o.code)}</span><strong style="color:#fecaca">${escInj(o.name)}</strong>${o.pos ? ` <span style="color:var(--muted);font-size:11px">(${escInj(o.pos)})</span>` : ''}`
+        ).join(' · ');
+        const matesHtml = (u.boosted || []).length
+          ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${u.boosted.map(m => {
+              const nmJs = String(m.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+              const tmJs = String(m.team || '').replace(/'/g, "\\'");
+              const idJs = String(m.id || '').replace(/'/g, "\\'");
+              const defSt = lg === 'NBA' ? 'PTS' : (m.pos === 'QB' ? 'PASS YDS' : (m.pos === 'RB' ? 'RUSH YDS' : 'REC YDS'));
+              return `<div style="display:inline-flex;align-items:center;gap:4px;background:rgba(30,41,59,0.75);border:1px solid rgba(56,189,248,0.35);border-radius:8px;padding:3px 7px;font-size:11.5px">
+                <a href="javascript:void(0)" onclick="openPlayerCard('${lg}','${idJs}','${nmJs}')" style="color:#f8fafc;font-weight:800;text-decoration:none">${escInj(m.name)}</a>
+                ${m.pos ? `<span style="color:#94a3b8;font-size:10.5px">${escInj(m.pos)}</span>` : ''}
+                <button class="pill" style="padding:1px 6px;font-size:10.5px;border-color:rgba(74,222,128,0.5);color:#4ade80" onclick="openQuickProp('${lg}','${nmJs}','${tmJs}','${defSt}')">+ Prop</button>
+              </div>`;
+            }).join('')}</div>`
+          : '';
+        return `<div class="cs-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:5px">
+            <div style="font-size:13.5px;font-weight:900;color:#f8fafc">${lgImg}${escInj(u.team)} <span style="font-size:11.5px;color:#94a3b8;font-weight:700">${escInj(u.opp || '')}</span></div>
+            <span style="font-size:10.5px;font-weight:800;color:#fbbf24">USAGE BOOST</span>
+          </div>
+          <div style="font-size:11.5px;line-height:1.45">Out: ${outsHtml}</div>
+          ${matesHtml}
+        </div>`;
+      }).join('')}</div>` : `<div style="color:var(--muted);font-size:12.5px">No major OUT/IR/Doubtful usage boosts detected on today's ${lg} slate.</div>`;
+
+      const trendsHtml = trends.length ? trends.map(t => {
+        const lgImg = t.logo ? `<img src="${t.logo}" style="width:22px;height:22px;object-fit:contain;flex-shrink:0">` : '';
+        const nmJs = String(t.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        const tmJs = String(t.team || '').replace(/'/g, "\\'");
+        const idJs = String(t.id || '').replace(/'/g, "\\'");
+        const stJs = String(t.stat || '').replace(/'/g, "\\'");
+        const h5Pct = t.l5_n ? Math.round((t.l5_hits / t.l5_n) * 100) : 0;
+        const h10Pct = t.l10_n ? Math.round((t.l10_hits / t.l10_n) * 100) : 0;
+        const h5Col = h5Pct >= 80 ? '#4ade80' : (h5Pct >= 60 ? '#fbbf24' : '#94a3b8');
+        const h10Col = h10Pct >= 70 ? '#4ade80' : (h10Pct >= 50 ? '#38bdf8' : '#94a3b8');
+        return `<div class="cs-trow">
+          <div style="display:flex;align-items:center;gap:9px;min-width:190px">
+            ${lgImg}
+            <div>
+              <div style="font-size:13.5px;font-weight:900;color:#f8fafc">
+                <a href="javascript:void(0)" onclick="openPlayerCard('${lg}','${idJs}','${nmJs}',{stat:'${stJs}',line:${t.line},ou:'Over'})" style="color:#f8fafc;text-decoration:none">${escInj(t.name)}</a>
+                <span style="font-size:11px;color:#94a3b8;font-weight:700;margin-left:4px">${escInj(t.team)} ${escInj(t.opp || '')}</span>
+              </div>
+              <div style="font-size:11.5px;color:#cbd5e1;margin-top:2px">
+                <strong style="color:#38bdf8">O ${t.line} ${escInj(t.stat)}</strong>
+                · L5 Avg: <strong>${t.l5_avg}</strong> <span style="color:var(--muted)">(L10: ${t.l10_avg})</span>
+                ${t.note ? ` · <span style="color:#fdba74;font-weight:800">${escInj(t.note)}</span>` : ''}
+              </div>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-left:auto">
+            <span style="font-size:11.5px;font-weight:900;padding:3px 8px;border-radius:7px;background:rgba(15,23,42,0.85);border:1px solid ${h5Col};color:${h5Col}">L5: ${t.l5_hits}/${t.l5_n}</span>
+            <span style="font-size:11.5px;font-weight:900;padding:3px 8px;border-radius:7px;background:rgba(15,23,42,0.85);border:1px solid ${h10Col};color:${h10Col}">L10: ${t.l10_hits}/${t.l10_n}</span>
+            <button class="pill" style="padding:4px 9px;font-size:11.5px" onclick="openPlayerCard('${lg}','${idJs}','${nmJs}',{stat:'${stJs}',line:${t.line},ou:'Over'})">📊 L10</button>
+            <button class="pill" style="padding:4px 9px;font-size:11.5px;border-color:rgba(74,222,128,0.55);color:#4ade80" onclick="openQuickProp('${lg}','${nmJs}','${tmJs}','${stJs}',${t.line})">+ Prop</button>
+          </div>
+        </div>`;
+      }).join('') : `<div style="color:var(--muted);font-size:12.5px">No active L5/L10 player trends available for this ${lg} slate yet.</div>`;
+
+      body.innerHTML = `
+        <div style="font-size:12px;color:var(--muted);margin-bottom:14px">
+          Pre-bet scan across <strong style="color:#f8fafc">${data.slate_count || 0} active ${lg} game${data.slate_count === 1 ? '' : 's'}</strong>. Click any player for full L10 hit-rate charts or tap <strong>+ Prop</strong> to add directly to a card.
+        </div>
+        <div class="cs-sec">
+          <div class="cs-sec-t">🏟️ Game Environment Spots</div>
+          ${spotsHtml}
+        </div>
+        <div class="cs-sec">
+          <div class="cs-sec-t">📈 Injury Usage Boosts</div>
+          ${boostsHtml}
+        </div>
+        <div class="cs-sec" style="margin-bottom:2px">
+          <div class="cs-sec-t">🔥 Hot L5 / L10 Player Trends</div>
+          ${trendsHtml}
+        </div>`;
+    }
+
     function openInjuriesModal(tab = 'NFL') {
       _curInjTab = tab || 'NFL';
       document.querySelectorAll('[data-injtab]').forEach(b => b.classList.toggle('active', b.dataset.injtab === _curInjTab));
@@ -6599,7 +7041,7 @@
 
     let pendingQuickProp = null;
 
-    function openQuickProp(sport, player, team, defaultStat) {
+    function openQuickProp(sport, player, team, defaultStat, defaultLine = '') {
       pendingQuickProp = { sport, player, team };
       const stats = sport === 'NBA'
         ? [
@@ -6617,7 +7059,7 @@
       document.getElementById('qp-player').textContent = `${player} (${sport}${team ? ' • ' + team : ''})`;
       document.getElementById('qp-stat').innerHTML = stats.map(([val, lbl]) => `<option value="${val}" ${val === defaultStat ? 'selected' : ''}>${lbl}</option>`).join('');
       document.getElementById('qp-ou').value = 'Over';
-      document.getElementById('qp-target').value = '';
+      document.getElementById('qp-target').value = (defaultLine !== undefined && defaultLine !== null && defaultLine !== '') ? String(defaultLine) : '';
       const opts = [`<option value="new">New Bet Slip (${draftLegs.length} leg${draftLegs.length === 1 ? '' : 's'} in draft)</option>`]
         .concat(userCards.map((c, idx) => `<option value="${idx}">Add to: ${c.book || 'Card'} — ${(c.legs || []).length}-Leg Card</option>`));
       document.getElementById('qp-dest').innerHTML = opts.join('');

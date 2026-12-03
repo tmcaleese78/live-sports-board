@@ -1,4 +1,5 @@
 import atexit
+import math
 import os
 import re
 import gzip
@@ -35,6 +36,7 @@ _TEAMS_CACHE = {}
 _PLAYER_CACHE = {}
 _SEASON_CACHE = {}
 _PROJ_CACHE = {}
+_CHEATSHEET_CACHE = {}
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://decjgnolcxnndpicztun.supabase.co").strip().rstrip("/")
 SUPABASE_ANON_KEY = os.environ.get("SUPABASE_ANON_KEY", "sb_publishable_3c6v1nK9dALLIork-YqBWg_hK7Vi_jh").strip()
 
@@ -1530,14 +1532,14 @@ def api_player(lg, pid):
     team_injs = [
         {
             "id": x.get("id", ""), "name": x.get("name", ""), "pos": x.get("pos", ""),
-            "code": x.get("code", ""), "status": x.get("status", ""), "type": x.get("type", "")
+            "code": x.get("abbr", ""), "status": x.get("status", ""), "type": x.get("type", "")
         }
         for x in inj_list
         if x is not p_inj
-        and x.get("code") in _sev_ord
+        and str(x.get("abbr") or "").upper() in _sev_ord
         and (
-            (tm_abbr_u and str(x.get("abbr") or x.get("team") or "").strip().upper() == tm_abbr_u)
-            or (tm_name_l and str(x.get("team_full") or x.get("team") or "").strip().lower() == tm_name_l)
+            (tm_abbr_u and str(x.get("team") or "").strip().upper() == tm_abbr_u)
+            or (tm_name_l and str(x.get("team_name") or x.get("team") or "").strip().lower() == tm_name_l)
         )
     ]
     team_injs.sort(key=lambda x: (_sev_ord.get(x["code"], 9), x["name"]))
@@ -1564,6 +1566,408 @@ def api_player(lg, pid):
 def api_injuries():
     force = request.args.get("refresh") == "1"
     return jsonify(get_injuries_payload(force=force))
+
+
+def _parse_odds_nums(odds_str):
+    txt = str(odds_str or "")
+    ou = None
+    m_ou = re.search(r"O/U\s*([0-9]+(?:\.[0-9]+)?)", txt, re.I)
+    if m_ou:
+        try:
+            ou = float(m_ou.group(1))
+        except Exception:
+            ou = None
+    spread = None
+    spread_txt = ""
+    left = txt.split("|")[0].strip()
+    m_sp = re.search(r"([A-Z]{2,4})\s*([+-]?\d+(?:\.\d+)?)", left)
+    if m_sp:
+        try:
+            spread = abs(float(m_sp.group(2)))
+            spread_txt = f"{m_sp.group(1)} {m_sp.group(2)}"
+        except Exception:
+            spread = None
+    return ou, spread, spread_txt
+
+
+def _scan_player_trend(args):
+    p, sp, lg_u, opp_txt = args
+    pid = str(p.get("id") or "").strip()
+    if not pid:
+        return None
+    try:
+        ck = f"{lg_u.lower()}:{pid}"
+        cached = _PLAYER_CACHE.get(ck)
+        if cached and (time.time() - cached.get("ts", 0)) < 1800:
+            gl = (cached.get("data") or {}).get("gamelog") or {}
+            lbls = [str(x).upper() for x in (gl.get("labels") or [])]
+            g_rows = [(lbls, g.get("stats") or []) for g in (gl.get("games") or []) if g.get("stats")]
+        else:
+            ov = fetch_json(f"https://{WEB_HOST}/apis/common/v3/sports/{sp}/athletes/{pid}/overview", timeout=4)
+            if not ov:
+                return None
+            gl = ov.get("gamelog") or {}
+            base_lbls = [str(x).upper() for x in (gl.get("labels") or gl.get("names") or [])]
+            g_rows = []
+            for st_type in gl.get("seasonTypes", []):
+                for cat in st_type.get("categories", []):
+                    lbls = [str(x).upper() for x in (cat.get("labels") or cat.get("names") or base_lbls)]
+                    cname = str(cat.get("name", "")).lower()
+                    for ev in cat.get("events", []):
+                        if ev.get("stats"):
+                            g_rows.append((lbls, ev["stats"], cname))
+            # Normalize to (lbls, stats, cname)
+        norm_rows = []
+        for item in g_rows:
+            if len(item) == 2:
+                norm_rows.append((item[0], item[1], ""))
+            else:
+                norm_rows.append(item)
+        if len(norm_rows) < 3:
+            return None
+
+        def _val_from_row(lbls, st, col_names):
+            for cn in col_names:
+                if cn in lbls:
+                    idx = lbls.index(cn)
+                    if idx < len(st):
+                        raw = str(st[idx]).strip()
+                        if "-" in raw and cn in ("3PT", "FG", "FT"):
+                            raw = raw.split("-")[0]
+                        if ":" in raw and cn == "MIN":
+                            raw = raw.split(":")[0]
+                        return _to_num(raw)
+            return None
+
+        if lg_u == "NBA":
+            rows10 = norm_rows[:10]
+            pts_list, reb_list, ast_list, tpm_list, pra_list, min_list = [], [], [], [], [], []
+            for lbls, st, _ in rows10:
+                pv = _val_from_row(lbls, st, ["PTS"])
+                rv = _val_from_row(lbls, st, ["REB"])
+                av = _val_from_row(lbls, st, ["AST"])
+                tv = _val_from_row(lbls, st, ["3PM", "3PT"])
+                mv = _val_from_row(lbls, st, ["MIN"])
+                if pv is not None:
+                    pts_list.append(pv)
+                if rv is not None:
+                    reb_list.append(rv)
+                if av is not None:
+                    ast_list.append(av)
+                if tv is not None:
+                    tpm_list.append(tv)
+                if pv is not None and rv is not None and av is not None:
+                    pra_list.append(pv + rv + av)
+                if mv is not None and mv > 0:
+                    min_list.append(mv)
+            if len(pts_list) < 3:
+                return None
+            cands = []
+            for sname, arr, min_avg in (
+                ("PTS", pts_list, 10.0),
+                ("PRA", pra_list, 18.0),
+                ("REB", reb_list, 5.5),
+                ("AST", ast_list, 4.5),
+                ("3PM", tpm_list, 2.0),
+            ):
+                if len(arr) < 3:
+                    continue
+                l5 = arr[:5]
+                l10 = arr[:10]
+                a5 = sum(l5) / len(l5)
+                a10 = sum(l10) / len(l10)
+                if a5 < min_avg:
+                    continue
+                # Realistic benchmark line anchored near L10 average
+                line = max(0.5, math.floor(a10) - 0.5)
+                if sname == "3PM":
+                    line = max(1.5, math.floor(a10) - 0.5)
+                h5 = sum(1 for x in l5 if x > line)
+                h10 = sum(1 for x in l10 if x > line)
+                delta = round(a5 - a10, 1)
+                pct5 = h5 / len(l5)
+                score = pct5 * 50 + (delta / max(a10, 1.0)) * 35 + (a5 / max(min_avg, 1.0)) * 4
+                cands.append((score, sname, line, round(a5, 1), round(a10, 1), h5, len(l5), h10, len(l10), delta))
+            if not cands:
+                return None
+            cands.sort(key=lambda x: x[0], reverse=True)
+            best = cands[0]
+            min_l5 = round(sum(min_list[:5]) / len(min_list[:5]), 1) if min_list[:5] else 0.0
+            min_l10 = round(sum(min_list[:10]) / len(min_list[:10]), 1) if min_list[:10] else 0.0
+            note = ""
+            if min_l5 and min_l10 and (min_l5 - min_l10) >= 2.0:
+                note = f"⏱️ +{round(min_l5 - min_l10, 1)} MIN L5"
+            elif best[9] >= 1.5:
+                note = f"🔥 +{best[9]} {best[1]} over L5"
+            elif best[5] >= 4:
+                note = f"🎯 Hit {best[5]}/{best[6]} L5"
+            return {
+                "id": pid, "name": p.get("name", ""), "team": p.get("team", ""),
+                "pos": p.get("pos", ""), "opp": opp_txt, "logo": p.get("logo", ""),
+                "bg": p.get("bg", "#1e293b"), "stat": best[1], "line": best[2],
+                "l5_avg": best[3], "l10_avg": best[4], "l5_hits": best[5], "l5_n": best[6],
+                "l10_hits": best[7], "l10_n": best[8], "delta": best[9],
+                "min_l5": min_l5, "min_l10": min_l10, "note": note, "_score": best[0],
+            }
+        else:
+            pos = str(p.get("pos") or "").upper()
+            vals = []
+            sname = "REC YDS"
+            min_avg = 38.0
+            if pos == "QB":
+                sname, min_avg = "PASS YDS", 180.0
+                for lbls, st, cname in norm_rows[:10]:
+                    if cname and "pass" not in cname and "CMP" not in lbls:
+                        continue
+                    v = _val_from_row(lbls, st, ["PASS YDS", "YDS"])
+                    if v is not None and v > 0:
+                        vals.append(v)
+            elif pos == "RB":
+                sname, min_avg = "RUSH YDS", 45.0
+                for lbls, st, cname in norm_rows[:10]:
+                    if cname and "rush" not in cname and "CAR" not in lbls:
+                        continue
+                    v = _val_from_row(lbls, st, ["RUSH YDS", "YDS"])
+                    if v is not None:
+                        vals.append(v)
+            else:
+                sname, min_avg = "REC YDS", 38.0
+                for lbls, st, cname in norm_rows[:10]:
+                    if cname and "receiv" not in cname and "REC" not in lbls:
+                        continue
+                    v = _val_from_row(lbls, st, ["REC YDS", "YDS"])
+                    if v is not None:
+                        vals.append(v)
+            if len(vals) < 3:
+                return None
+            l5 = vals[:5]
+            l10 = vals[:10]
+            a5 = sum(l5) / len(l5)
+            a10 = sum(l10) / len(l10)
+            if a5 < min_avg:
+                return None
+            line = max(9.5, math.floor(a10 * 0.9) - 0.5)
+            h5 = sum(1 for x in l5 if x > line)
+            h10 = sum(1 for x in l10 if x > line)
+            delta = round(a5 - a10, 1)
+            score = (h5 / len(l5)) * 50 + (delta / max(a10, 1.0)) * 35 + (a5 / max(min_avg, 1.0)) * 4
+            note = f"🔥 +{delta} {sname} L5" if delta >= 8 else (f"🎯 Hit {h5}/{len(l5)} L5" if h5 >= 4 else "")
+            return {
+                "id": pid, "name": p.get("name", ""), "team": p.get("team", ""),
+                "pos": pos, "opp": opp_txt, "logo": p.get("logo", ""),
+                "bg": p.get("bg", "#1e293b"), "stat": sname, "line": line,
+                "l5_avg": round(a5, 1), "l10_avg": round(a10, 1), "l5_hits": h5, "l5_n": len(l5),
+                "l10_hits": h10, "l10_n": len(l10), "delta": delta,
+                "min_l5": 0.0, "min_l10": 0.0, "note": note, "_score": score,
+            }
+    except Exception:
+        return None
+
+
+@app.route("/api/cheatsheet/<lg>")
+def api_cheatsheet(lg):
+    lg_u = str(lg or "").upper()
+    if lg_u not in ("NBA", "NFL"):
+        return jsonify({"error": "Invalid league"}), 400
+    force = request.args.get("refresh") == "1"
+    now = time.time()
+    cached = _CHEATSHEET_CACHE.get(lg_u)
+    if cached and not force and (now - cached["ts"]) < 1200:
+        return jsonify(cached["data"])
+
+    payload = get_live_payload(fast=False)
+    games = payload.get("games", {}).get(lg_u, []) or []
+    players = payload.get("players", {}).get(lg_u, []) or []
+    inj_list = get_injuries_payload().get(lg_u, []) or []
+
+    active_games = [g for g in games if g.get("state") != "post"] or games
+    game_spots = []
+    opp_by_tm = {}
+    team_meta = {}
+    full_to_abbr = {}
+    slate_teams = set()
+
+    for g in active_games:
+        aw = str(g.get("away") or "").upper()
+        hm = str(g.get("home") or "").upper()
+        aw_f = str(g.get("away_full") or "").strip().lower()
+        hm_f = str(g.get("home_full") or "").strip().lower()
+        if aw:
+            slate_teams.add(aw)
+            opp_by_tm[aw] = f"@ {hm}"
+            team_meta[aw] = {"logo": g.get("lg0", ""), "bg": g.get("bg0", "#1e293b"), "status": g.get("status", "")}
+            if aw_f:
+                full_to_abbr[aw_f] = aw
+        if hm:
+            slate_teams.add(hm)
+            opp_by_tm[hm] = f"vs {aw}"
+            team_meta[hm] = {"logo": g.get("lg1", ""), "bg": g.get("bg1", "#0f172a"), "status": g.get("status", "")}
+            if hm_f:
+                full_to_abbr[hm_f] = hm
+
+        ou, spread, spread_txt = _parse_odds_nums(g.get("odds", ""))
+        tags = []
+        rank_score = 0
+        if lg_u == "NBA":
+            if ou is not None and ou >= 230:
+                tags.append({"label": f"🔥 High Total ({ou})", "tone": "hot"})
+                rank_score += 30 + (ou - 230)
+            elif ou is not None and ou <= 212:
+                tags.append({"label": f"🧊 Low Total ({ou})", "tone": "info"})
+                rank_score += 8
+            b2b_a = bool(g.get("b2b_away"))
+            b2b_h = bool(g.get("b2b_home"))
+            if b2b_a and not b2b_h:
+                tags.append({"label": f"💤 {aw} B2B · Rest Edge {hm}", "tone": "good"})
+                rank_score += 24
+            elif b2b_h and not b2b_a:
+                tags.append({"label": f"💤 {hm} B2B · Rest Edge {aw}", "tone": "good"})
+                rank_score += 24
+            elif b2b_a and b2b_h:
+                tags.append({"label": "⚡ Both on B2B", "tone": "warn"})
+                rank_score += 14
+            if spread is not None and spread >= 11.5:
+                tags.append({"label": f"⚠️ Blowout Risk ({spread_txt})", "tone": "warn"})
+                rank_score += 18
+        else:
+            if ou is not None and ou >= 47.5:
+                tags.append({"label": f"🔥 Shootout ({ou})", "tone": "hot"})
+                rank_score += 30 + (ou - 47.5)
+            elif ou is not None and ou <= 40.5:
+                tags.append({"label": f"🧊 Low Total ({ou})", "tone": "info"})
+                rank_score += 10
+            wx = g.get("wx") or {}
+            if wx.get("alert"):
+                tags.append({"label": f"{wx.get('icon', '🌬️')} Weather Alert ({wx.get('text', '')})", "tone": "warn"})
+                rank_score += 25
+            elif wx.get("indoor"):
+                tags.append({"label": "🏟️ Dome (Fast Track)", "tone": "good"})
+                rank_score += 12
+            if spread is not None and spread >= 9.5:
+                tags.append({"label": f"⚠️ Heavy Favorite ({spread_txt})", "tone": "warn"})
+                rank_score += 12
+
+        game_spots.append({
+            "id": g.get("id", ""), "away": aw, "home": hm,
+            "lg0": g.get("lg0", ""), "lg1": g.get("lg1", ""),
+            "bg0": g.get("bg0", "#1e293b"), "bg1": g.get("bg1", "#0f172a"),
+            "status": g.get("status", ""), "state": g.get("state", "pre"),
+            "odds": g.get("odds", ""), "ou": ou, "spread": spread,
+            "b2b_away": bool(g.get("b2b_away")), "b2b_home": bool(g.get("b2b_home")),
+            "wx": g.get("wx"), "tags": tags, "_rank": rank_score,
+        })
+
+    game_spots.sort(key=lambda x: (x["_rank"], x.get("ou") or 0), reverse=True)
+    for gs in game_spots:
+        gs.pop("_rank", None)
+
+    # Injury Usage Boosts
+    out_codes = {"OUT": 0, "IR": 1, "D": 2}
+    injured_names = set()
+    inj_by_tm = {}
+    for x in inj_list:
+        cd = str(x.get("abbr") or x.get("code") or "").upper()
+        raw_tm = str(x.get("team") or "").strip()
+        raw_tn = str(x.get("team_name") or "").strip().lower()
+        ab = raw_tm.upper() if raw_tm.upper() in slate_teams else full_to_abbr.get(raw_tn, full_to_abbr.get(raw_tm.lower(), raw_tm.upper()))
+        nm_l = str(x.get("name") or "").strip().lower()
+        if cd in out_codes and nm_l:
+            injured_names.add(nm_l)
+        if cd in out_codes and ab in slate_teams:
+            inj_by_tm.setdefault(ab, []).append({
+                "id": str(x.get("id") or ""), "name": x.get("name", ""),
+                "pos": x.get("pos", ""), "code": cd, "type": x.get("type", ""),
+            })
+
+    players_by_tm = {}
+    for p in players:
+        tm = str(p.get("team") or "").upper()
+        if tm not in slate_teams:
+            continue
+        if str(p.get("name") or "").strip().lower() in injured_names:
+            continue
+        players_by_tm.setdefault(tm, []).append(p)
+
+    usage_boosts = []
+    for tm, outs in inj_by_tm.items():
+        outs.sort(key=lambda o: (out_codes.get(o["code"], 9), o["name"]))
+        healthy = players_by_tm.get(tm, [])
+        if lg_u == "NFL":
+            pos_ord = {"QB": 0, "WR": 1, "RB": 2, "TE": 3}
+            healthy = sorted(
+                [h for h in healthy if str(h.get("pos") or "").upper() in pos_ord],
+                key=lambda h: (pos_ord.get(str(h.get("pos") or "").upper(), 9), h.get("name", "")),
+            )
+        else:
+            healthy = sorted(
+                healthy,
+                key=lambda h: (0 if h.get("starter") else 1, -float((h.get("stats") or {}).get("PTS", 0)), h.get("name", "")),
+            )
+        tm_m = team_meta.get(tm, {"logo": "", "bg": "#1e293b", "status": ""})
+        usage_boosts.append({
+            "team": tm, "opp": opp_by_tm.get(tm, ""),
+            "status": tm_m["status"], "logo": tm_m["logo"], "bg": tm_m["bg"],
+            "out_players": outs[:3],
+            "boosted": [
+                {
+                    "id": str(h.get("id") or ""), "name": h.get("name", ""),
+                    "pos": h.get("pos", ""), "team": tm,
+                    "logo": h.get("logo") or tm_m["logo"], "bg": h.get("bg") or tm_m["bg"],
+                }
+                for h in healthy[:3] if h.get("name")
+            ],
+        })
+    usage_boosts.sort(key=lambda u: len(u["out_players"]), reverse=True)
+
+    # Hot L5/L10 Player Trends (parallel sample up to 16 active slate players)
+    sp = "basketball/nba" if lg_u == "NBA" else "football/nfl"
+    candidates = []
+    seen_ids = set()
+    # Pick 1-2 top players per active game team (prioritizing high-total games)
+    ordered_teams = []
+    for gs in game_spots:
+        for t_ab in (gs["away"], gs["home"]):
+            if t_ab and t_ab not in ordered_teams:
+                ordered_teams.append(t_ab)
+    for tm in ordered_teams:
+        t_list = players_by_tm.get(tm, [])
+        if lg_u == "NFL":
+            t_list = [h for h in t_list if str(h.get("pos") or "").upper() in ("QB", "RB", "WR", "TE")]
+        else:
+            t_list = sorted(t_list, key=lambda h: (0 if h.get("starter") else 1, -float((h.get("stats") or {}).get("PTS", 0))))
+        picked = 0
+        for h in t_list:
+            pid = str(h.get("id") or "").strip()
+            if not pid or pid in seen_ids:
+                continue
+            seen_ids.add(pid)
+            candidates.append((h, sp, lg_u, opp_by_tm.get(tm, "")))
+            picked += 1
+            if picked >= 2 or len(candidates) >= 16:
+                break
+        if len(candidates) >= 16:
+            break
+
+    hot_trends = []
+    if candidates:
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            for res in pool.map(_scan_player_trend, candidates):
+                if res:
+                    hot_trends.append(res)
+    hot_trends.sort(key=lambda x: x.get("_score", 0), reverse=True)
+    for ht in hot_trends:
+        ht.pop("_score", None)
+
+    out_data = {
+        "league": lg_u,
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+        "slate_count": len(active_games),
+        "game_spots": game_spots[:10],
+        "usage_boosts": usage_boosts[:8],
+        "hot_trends": hot_trends[:10],
+    }
+    _CHEATSHEET_CACHE[lg_u] = {"ts": now, "data": out_data}
+    return jsonify(out_data)
 
 @app.route("/api/live")
 def api_live():
