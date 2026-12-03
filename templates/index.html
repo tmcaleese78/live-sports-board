@@ -1534,7 +1534,7 @@
     }
     function injPillClass(abbr) {
       const a = String(abbr || '').toUpperCase();
-      if (a === 'OUT' || a === 'IR') return 'inj-out';
+      if (a === 'OUT' || a === 'IR' || a === 'SUS') return 'inj-out';
       if (a === 'D') return 'inj-d';
       if (a === 'P') return 'inj-p';
       return 'inj-q';
@@ -3995,21 +3995,21 @@
           playerCounts[pKey] = (playerCounts[pKey] || { name: l.player, count: 0 });
           playerCounts[pKey].count++;
 
-          // 1. Injury check
+          // 1. Injury / IR / Suspension check
           const inj = getPlayerInjury(sp, l.player);
-          if (inj && inj.abbr) {
-            const cd = String(inj.abbr).toUpperCase();
-            const det = [inj.type, inj.status].filter(Boolean).join(' · ');
-            if (cd === 'OUT' || cd === 'IR' || cd === 'D') {
-              pushFlag('bad', `inj:${pKey}`, `🚨 Injury Alert: <strong>${escInj(l.player)}</strong> is <strong>${escInj(cd)}</strong>${det ? ` (${escInj(det)})` : ''}.`);
-            } else if (cd === 'Q' || cd === 'DTD') {
-              pushFlag('warn', `inj:${pKey}`, `⚠️ Status Watch: <strong>${escInj(l.player)}</strong> is <strong>${escInj(cd)}</strong>${det ? ` (${escInj(det)})` : ''} — check pre-game status.`);
-            }
-          }
-
           const lp = (livePlayerIndex[sp] && livePlayerIndex[sp].get(pKey))
             || (livePlayerIndex.NBA && livePlayerIndex.NBA.get(pKey))
             || (livePlayerIndex.NFL && livePlayerIndex.NFL.get(pKey));
+          const injCode = String((inj && inj.abbr) || (lp && lp.roster_inj) || '').toUpperCase();
+          if (injCode) {
+            const det = inj ? [inj.type, inj.status].filter(Boolean).join(' · ') : '';
+            if (injCode === 'OUT' || injCode === 'IR' || injCode === 'SUS' || injCode === 'D') {
+              pushFlag('bad', `inj:${pKey}`, `🚨 Injury Alert: <strong>${escInj(l.player)}</strong> is <strong>${escInj(injCode)}</strong>${det ? ` (${escInj(det)})` : ''}.`);
+            } else if (injCode === 'Q' || injCode === 'DTD') {
+              pushFlag('warn', `inj:${pKey}`, `⚠️ Status Watch: <strong>${escInj(l.player)}</strong> is <strong>${escInj(injCode)}</strong>${det ? ` (${escInj(det)})` : ''} — check pre-game status.`);
+            }
+          }
+
           if (lp) {
             tm = String(lp.team || '').toUpperCase();
             pos = String(lp.pos || '').toUpperCase();
@@ -4046,8 +4046,10 @@
           if (sp === 'NBA') {
             if (tm) {
               const isAway = tm === String(g.away || '').toUpperCase();
-              const teamB2B = isAway ? !!g.b2b_away : !!g.b2b_home;
-              const oppB2B = isAway ? !!g.b2b_home : !!g.b2b_away;
+              const gB2bA = !!(g.ab2b || g.b2b_away);
+              const gB2bH = !!(g.hb2b || g.b2b_home);
+              const teamB2B = isAway ? gB2bA : gB2bH;
+              const oppB2B = isAway ? gB2bH : gB2bA;
               if (teamB2B && (l.type !== 'prop' || isOver)) {
                 pushFlag('warn', `b2b_tm:${tm}`, `⚡ Back-to-Back Fatigue: <strong>${escInj(tm)}</strong> played yesterday — watch minutes/legs for ${escInj(l.player || l.team)}.`);
               } else if (oppB2B && (l.type !== 'prop' || isOver)) {

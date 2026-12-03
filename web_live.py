@@ -32,6 +32,8 @@ ALT_HOST = "site." + "api." + "espn." + "com"
 HOST = WEB_HOST
 _CACHE = {"ts": 0.0, "data": None}
 _ROSTER_CACHE = {}
+_ROSTER_INJ_BY_LG = {"NFL": {}, "NBA": {}}
+_DEPTH_CACHE = {}
 _TEAMS_CACHE = {}
 _PLAYER_CACHE = {}
 _SEASON_CACHE = {}
@@ -356,15 +358,21 @@ def _load_team_candidates(args):
         for want_pos, limit in (("QB", 1), ("RB", 2), ("WR", 2), ("TE", 1)):
             cnt = 0
             for r in ros:
+                if r.get("is_practice_squad") or r.get("roster_inj_abbr") in ("IR", "OUT", "SUS", "D"):
+                    continue
                 if r.get("pos") == want_pos and r.get("id"):
                     picks.append({**r, "team": t_info["abbr"], "bg": t_info["bg"], "logo": t_info["logo"]})
                     cnt += 1
                     if cnt >= limit:
                         break
     else:
-        for r in ros[:6]:
+        for r in ros:
+            if r.get("is_practice_squad") or r.get("roster_inj_abbr") in ("IR", "OUT", "SUS", "D"):
+                continue
             if r.get("id"):
                 picks.append({**r, "team": t_info["abbr"], "bg": t_info["bg"], "logo": t_info["logo"]})
+                if len(picks) >= 6:
+                    break
     return picks
 def _fetch_espn_proj(args):
     p, sp, lg_u, opp_abbr_map, opp_map, pa_by_tm, gp_by_tm, avg_pa = args
@@ -550,25 +558,100 @@ def api_projections(lg):
 
 def get_roster(sport_path, tid):
     key = f"{sport_path}:{tid}"
-    if key in _ROSTER_CACHE:
-        return _ROSTER_CACHE[key]
+    now = time.time()
+    cached = _ROSTER_CACHE.get(key)
+    if isinstance(cached, dict) and (now - cached.get("ts", 0)) < 1800 and cached.get("items"):
+        return cached["items"]
     data = fetch_json(f"https://{HOST}/apis/site/v2/sports/{sport_path}/teams/{tid}/roster", timeout=5)
     out = list()
     for grp in data.get("athletes", list()):
         if isinstance(grp, dict) and "items" in grp:
+            grp_pos = str(grp.get("position") or "").strip()
             items = grp.get("items", list())
         else:
+            grp_pos = "active"
             items = [grp]
+        grp_l = grp_pos.lower()
+        is_ps = "practice" in grp_l
+        is_grp_ir = ("injured" in grp_l or "reserve" in grp_l or "pup" in grp_l or "nfi" in grp_l)
+        is_grp_sus = ("suspend" in grp_l)
         for a in items:
-            if isinstance(a, dict) and a.get("displayName"):
-                out.append({
-                    "id": str(a.get("id", "")),
-                    "name": a["displayName"],
-                    "pos": a.get("position", {}).get("abbreviation", "")
-                })
+            if not (isinstance(a, dict) and a.get("displayName")):
+                continue
+            inj_arr = a.get("injuries") or []
+            first_inj = inj_arr[0] if (isinstance(inj_arr, list) and inj_arr and isinstance(inj_arr[0], dict)) else (inj_arr if isinstance(inj_arr, dict) else {})
+            raw_inj_st = str(first_inj.get("status") or "").strip()
+            st_obj = a.get("status") or {}
+            st_type = str(st_obj.get("type") or "").strip().lower()
+            st_name = str(st_obj.get("name") or "").strip()
+            inj_status = ""
+            if raw_inj_st and raw_inj_st.lower() != "active":
+                inj_status = raw_inj_st
+            elif is_grp_ir:
+                inj_status = "Injured Reserve"
+            elif is_grp_sus:
+                inj_status = "Suspended"
+            elif st_type and st_type not in ("active", "day-to-day"):
+                inj_status = st_name or st_type
+            elif st_type == "day-to-day" and is_grp_ir:
+                inj_status = "Injured Reserve"
+            inj_abbr, inj_rank = ("", 9)
+            if inj_status:
+                inj_abbr, inj_rank = _injury_abbr_and_rank(inj_status)
+            inj_det = first_inj.get("details") or {}
+            inj_type = str(inj_det.get("type") or inj_det.get("location") or inj_det.get("detail") or "").strip()
+            inj_date = str(first_inj.get("date") or "")[:10]
+            out.append({
+                "id": str(a.get("id", "")),
+                "name": a["displayName"],
+                "pos": a.get("position", {}).get("abbreviation", ""),
+                "roster_group": grp_pos,
+                "is_practice_squad": is_ps,
+                "roster_inj": inj_status,
+                "roster_inj_abbr": inj_abbr,
+                "roster_inj_rank": inj_rank,
+                "roster_inj_type": inj_type,
+                "roster_inj_date": inj_date,
+            })
     if out:
-        _ROSTER_CACHE[key] = out
+        _ROSTER_CACHE[key] = {"ts": now, "items": out}
     return out
+
+
+def _get_depth_ranks(sport_path, team_abbr):
+    ab_l = str(team_abbr or "").strip().lower()
+    if not ab_l:
+        return {}
+    ck = f"{sport_path}:{ab_l}"
+    now = time.time()
+    cached = _DEPTH_CACHE.get(ck)
+    if cached and (now - cached["ts"]) < 3600:
+        return cached["ranks"]
+    ranks = {}
+    try:
+        dc = fetch_json(f"https://{HOST}/apis/site/v2/sports/{sport_path}/teams/{ab_l}/depthcharts", timeout=4)
+        charts = dc.get("depthchart") or []
+        if not charts:
+            _DEPTH_CACHE[ck] = {"ts": now, "ranks": ranks}
+            return ranks
+        if "nfl" in sport_path:
+            target = next((c for c in charts if any(k in str(c.get("name", "")).lower() for k in ("offense", "wr", "base"))), charts[0])
+        else:
+            target = charts[0]
+        positions = target.get("positions") or {}
+        for slot_key, slot_obj in positions.items():
+            aths = (slot_obj or {}).get("athletes") or []
+            for idx, ath in enumerate(aths[:4]):
+                pid = str(ath.get("id") or "").strip()
+                nm_l = str(ath.get("displayName") or "").strip().lower()
+                if pid:
+                    ranks[f"id:{pid}"] = min(ranks.get(f"id:{pid}", 99), idx)
+                if nm_l:
+                    ranks[f"nm:{nm_l}"] = min(ranks.get(f"nm:{nm_l}", 99), idx)
+    except Exception:
+        pass
+    _DEPTH_CACHE[ck] = {"ts": now, "ranks": ranks}
+    return ranks
     
 @app.before_request
 def upgrade_to_https():
@@ -1256,14 +1339,45 @@ def parse_scoreboard(sport_path, lg_code, fast=False):
                     "dnp": d.get("dnp", False), "starter": d.get("starter", False),
                 })
             players.append(p_obj)
+    roster_inj_map = {}
     for r in rosters:
         ab, m, status, state = r["ab"], r["meta"], r["status"], r["state"]
         for p in r["rlist"]:
             nm, pos = p["name"], p["pos"]
+            pid = p.get("id", "")
+            r_inj_abbr = p.get("roster_inj_abbr", "")
+            if r_inj_abbr and lg_code in ("nfl", "nba"):
+                ikey = pid or f"{ab}:{nm.lower()}"
+                roster_inj_map[ikey] = {
+                    "id": pid,
+                    "name": nm,
+                    "team": ab,
+                    "team_name": ab,
+                    "logo": m.get("logo", ""),
+                    "pos": pos,
+                    "league": lg_code.upper(),
+                    "status": p.get("roster_inj", r_inj_abbr),
+                    "abbr": r_inj_abbr,
+                    "rank": p.get("roster_inj_rank", 1),
+                    "type": p.get("roster_inj_type", ""),
+                    "comment": f"Listed as {p.get('roster_inj', r_inj_abbr)} on active {lg_code.upper()} roster.",
+                    "advice": "",
+                    "date": p.get("roster_inj_date", ""),
+                    "updated_at": p.get("roster_inj_date", ""),
+                    "return_date": "",
+                }
             if (lg_code == "nfl" and pos not in ("QB", "RB", "WR", "TE")) or (ab, nm) in seen_p:
                 continue
             seen_p.add((ab, nm))
-            players.append({"id": p.get("id", ""), "name": nm, "team": ab, "pos": pos, "league": lg_code.upper(), "status": status, "state": state, "bg": m["bg"], "logo": m["logo"], "stats": {}})
+            players.append({
+                "id": pid, "name": nm, "team": ab, "pos": pos,
+                "league": lg_code.upper(), "status": status, "state": state,
+                "bg": m["bg"], "logo": m["logo"], "stats": {},
+                "roster_inj": r_inj_abbr,
+                "practice": bool(p.get("is_practice_squad")),
+            })
+    if lg_code in ("nfl", "nba") and roster_inj_map:
+        _ROSTER_INJ_BY_LG[lg_code.upper()] = roster_inj_map
     games.sort(key=lambda g: (g["rank"], g.get("top_rank", 99), g["date"]))
     return games, players
 
@@ -1273,9 +1387,11 @@ def _injury_abbr_and_rank(status_str):
     s = str(status_str or "").strip().lower()
     if not s:
         return ("INJ", 5)
-    if "injured reserve" in s or s == "ir" or "pup" in s or "nfi" in s:
+    if "injured reserve" in s or s == "ir" or "pup" in s or "nfi" in s or "reserve" in s:
         return ("IR", 0)
-    if "out" in s or "inactive" in s or "suspended" in s:
+    if "suspend" in s:
+        return ("SUS", 1)
+    if "out" in s or "inactive" in s:
         return ("OUT", 1)
     if "doubtful" in s:
         return ("D", 2)
@@ -1357,10 +1473,31 @@ def _compact_injuries(full_data):
         out[lg] = [{k: v for k, v in x.items() if k != "advice"} for x in (items or [])]
     return out
 
+def _merge_roster_injuries(payload):
+    merged = {}
+    for lg in ("NFL", "NBA"):
+        base = list((payload or {}).get(lg, []) or [])
+        seen_ids = {str(x.get("id") or "").strip() for x in base if x.get("id")}
+        seen_nms = {str(x.get("name") or "").strip().lower() for x in base if x.get("name")}
+        for rec in (_ROSTER_INJ_BY_LG.get(lg) or {}).values():
+            rid = str(rec.get("id") or "").strip()
+            rnm = str(rec.get("name") or "").strip().lower()
+            if (rid and rid in seen_ids) or (rnm and rnm in seen_nms):
+                continue
+            if rid:
+                seen_ids.add(rid)
+            if rnm:
+                seen_nms.add(rnm)
+            base.append(rec)
+        base.sort(key=lambda x: (x.get("rank", 5), str(x.get("team") or ""), str(x.get("name") or "")))
+        merged[lg] = base
+    return merged
+
 def get_injuries_payload(force=False, compact=False):
     now = time.time()
     if not force and (now - _INJURY_CACHE["ts"]) < 120 and (_INJURY_CACHE["data"].get("NFL") or _INJURY_CACHE["data"].get("NBA")):
-        return _compact_injuries(_INJURY_CACHE["data"]) if compact else _INJURY_CACHE["data"]
+        full = _merge_roster_injuries(_INJURY_CACHE["data"])
+        return _compact_injuries(full) if compact else full
     with ThreadPoolExecutor(max_workers=2) as pool:
         f_nfl = pool.submit(fetch_league_injuries, "football/nfl", "nfl")
         f_nba = pool.submit(fetch_league_injuries, "basketball/nba", "nba")
@@ -1372,7 +1509,8 @@ def get_injuries_payload(force=False, compact=False):
     }
     _INJURY_CACHE["ts"] = now
     _INJURY_CACHE["data"] = payload
-    return _compact_injuries(payload) if compact else payload
+    full = _merge_roster_injuries(payload)
+    return _compact_injuries(full) if compact else full
 
 def get_live_payload(fast=False):
     now = time.time()
@@ -1399,6 +1537,7 @@ def get_live_payload(fast=False):
         cfb_g, _ = f_cfb.result()
         inj_data = f_inj.result()
         prev_nba = f_prev_nba.result()
+    inj_data = _compact_injuries(_merge_roster_injuries(_INJURY_CACHE["data"] or inj_data))
     prev = _CACHE["data"] if (_CACHE["data"] and (now - _CACHE["ts"]) < 900) else None
     if prev:
         pg = prev.get("games", {})
@@ -1528,7 +1667,7 @@ def api_player(lg, pid):
     tm_abbr_u = str(tm.get("abbreviation", "")).strip().upper()
     tm_name_l = str(tm.get("displayName", "")).strip().lower()
     p_inj = next((x for x in inj_list if (pid and x.get("id") == str(pid)) or (ath_name_l and x.get("name", "").lower() == ath_name_l)), None)
-    _sev_ord = {"OUT": 0, "IR": 1, "D": 2, "Q": 3, "DTD": 4}
+    _sev_ord = {"OUT": 0, "IR": 1, "SUS": 1, "D": 2, "Q": 3, "DTD": 4}
     team_injs = [
         {
             "id": x.get("id", ""), "name": x.get("name", ""), "pos": x.get("pos", ""),
@@ -1810,8 +1949,8 @@ def api_cheatsheet(lg):
             elif ou is not None and ou <= 212:
                 tags.append({"label": f"🧊 Low Total ({ou})", "tone": "info"})
                 rank_score += 8
-            b2b_a = bool(g.get("b2b_away"))
-            b2b_h = bool(g.get("b2b_home"))
+            b2b_a = bool(g.get("ab2b") or g.get("b2b_away"))
+            b2b_h = bool(g.get("hb2b") or g.get("b2b_home"))
             if b2b_a and not b2b_h:
                 tags.append({"label": f"💤 {aw} B2B · Rest Edge {hm}", "tone": "good"})
                 rank_score += 24
@@ -1848,7 +1987,8 @@ def api_cheatsheet(lg):
             "bg0": g.get("bg0", "#1e293b"), "bg1": g.get("bg1", "#0f172a"),
             "status": g.get("status", ""), "state": g.get("state", "pre"),
             "odds": g.get("odds", ""), "ou": ou, "spread": spread,
-            "b2b_away": bool(g.get("b2b_away")), "b2b_home": bool(g.get("b2b_home")),
+            "b2b_away": bool(g.get("ab2b") or g.get("b2b_away")),
+            "b2b_home": bool(g.get("hb2b") or g.get("b2b_home")),
             "wx": g.get("wx"), "tags": tags, "_rank": rank_score,
         })
 
@@ -1856,48 +1996,130 @@ def api_cheatsheet(lg):
     for gs in game_spots:
         gs.pop("_rank", None)
 
-    # Injury Usage Boosts
-    out_codes = {"OUT": 0, "IR": 1, "D": 2}
+    # Fetch live depth charts for active slate teams in parallel (cached 60 min)
+    sp = "basketball/nba" if lg_u == "NBA" else "football/nfl"
+    ordered_teams = []
+    for gs in game_spots:
+        for t_ab in (gs["away"], gs["home"]):
+            if t_ab and t_ab not in ordered_teams:
+                ordered_teams.append(t_ab)
+    depth_by_tm = {}
+    if ordered_teams:
+        with ThreadPoolExecutor(max_workers=10) as pool:
+            d_res = list(pool.map(lambda ab: (ab, _get_depth_ranks(sp, ab)), ordered_teams))
+            for ab, rk in d_res:
+                depth_by_tm[ab] = rk
+
+    def _depth_rank(tm, p_obj):
+        rk = depth_by_tm.get(tm) or {}
+        pid = str(p_obj.get("id") or "").strip()
+        nm_l = str(p_obj.get("name") or "").strip().lower()
+        if pid and f"id:{pid}" in rk:
+            return rk[f"id:{pid}"]
+        if nm_l and f"nm:{nm_l}" in rk:
+            return rk[f"nm:{nm_l}"]
+        return 50
+
+    # Strict cross-correlation of ALL injured / IR / Suspended / Questionable / DTD players
+    out_codes = {"OUT": 0, "IR": 1, "SUS": 1, "D": 2}
+    exclude_codes = {"OUT", "IR", "SUS", "D", "Q", "DTD", "PUP", "NFI"}
+    nfl_skill_pos = {"QB", "RB", "WR", "TE"}
+    injured_ids = set()
     injured_names = set()
     inj_by_tm = {}
+
     for x in inj_list:
         cd = str(x.get("abbr") or x.get("code") or "").upper()
+        xid = str(x.get("id") or "").strip()
+        nm_l = str(x.get("name") or "").strip().lower()
         raw_tm = str(x.get("team") or "").strip()
         raw_tn = str(x.get("team_name") or "").strip().lower()
         ab = raw_tm.upper() if raw_tm.upper() in slate_teams else full_to_abbr.get(raw_tn, full_to_abbr.get(raw_tm.lower(), raw_tm.upper()))
-        nm_l = str(x.get("name") or "").strip().lower()
-        if cd in out_codes and nm_l:
-            injured_names.add(nm_l)
+        pos_u = str(x.get("pos") or "").upper()
+        if cd in exclude_codes:
+            if xid:
+                injured_ids.add(xid)
+            if nm_l:
+                injured_names.add(nm_l)
         if cd in out_codes and ab in slate_teams:
+            # For NFL Usage Boosts, only skill-position absences (QB/RB/WR/TE) create prop usage boosts
+            if lg_u == "NFL" and pos_u and pos_u not in nfl_skill_pos:
+                continue
             inj_by_tm.setdefault(ab, []).append({
-                "id": str(x.get("id") or ""), "name": x.get("name", ""),
-                "pos": x.get("pos", ""), "code": cd, "type": x.get("type", ""),
+                "id": xid, "name": x.get("name", ""),
+                "pos": pos_u, "code": cd, "type": x.get("type", ""),
             })
 
+    # Also double-check roster_inj directly on players so ZERO IR/OUT/SUS/Q/Practice-Squad slip through
     players_by_tm = {}
     for p in players:
         tm = str(p.get("team") or "").upper()
         if tm not in slate_teams:
             continue
-        if str(p.get("name") or "").strip().lower() in injured_names:
+        if p.get("practice"):
+            continue
+        r_inj = str(p.get("roster_inj") or "").upper()
+        pid = str(p.get("id") or "").strip()
+        nm_l = str(p.get("name") or "").strip().lower()
+        if r_inj in exclude_codes or (pid and pid in injured_ids) or (nm_l and nm_l in injured_names):
             continue
         players_by_tm.setdefault(tm, []).append(p)
 
     usage_boosts = []
     for tm, outs in inj_by_tm.items():
         outs.sort(key=lambda o: (out_codes.get(o["code"], 9), o["name"]))
-        healthy = players_by_tm.get(tm, [])
+        healthy = list(players_by_tm.get(tm, []))
+        if not healthy:
+            continue
         if lg_u == "NFL":
-            pos_ord = {"QB": 0, "WR": 1, "RB": 2, "TE": 3}
+            out_pos_set = {o.get("pos", "") for o in outs}
+            # Match boosted teammates to the position(s) actually gaining targets/carries
+            want_pos_order = []
+            if "RB" in out_pos_set:
+                want_pos_order.extend(["RB", "WR", "TE", "QB"])
+            if "WR" in out_pos_set or "TE" in out_pos_set:
+                want_pos_order.extend(["WR", "TE", "RB", "QB"])
+            if "QB" in out_pos_set:
+                want_pos_order.extend(["QB", "RB", "WR", "TE"])
+            if not want_pos_order:
+                want_pos_order = ["WR", "RB", "TE", "QB"]
+            pos_rank = {}
+            for idx_p, pp in enumerate(want_pos_order):
+                if pp not in pos_rank:
+                    pos_rank[pp] = idx_p
             healthy = sorted(
-                [h for h in healthy if str(h.get("pos") or "").upper() in pos_ord],
-                key=lambda h: (pos_ord.get(str(h.get("pos") or "").upper(), 9), h.get("name", "")),
+                [h for h in healthy if str(h.get("pos") or "").upper() in nfl_skill_pos],
+                key=lambda h: (
+                    _depth_rank(tm, h),
+                    pos_rank.get(str(h.get("pos") or "").upper(), 9),
+                    h.get("name", ""),
+                ),
             )
+            # Cap at most 1 QB so we never list backup QBs when skill players are out
+            picked_boost = []
+            qb_used = 0
+            for h in healthy:
+                hp = str(h.get("pos") or "").upper()
+                if hp == "QB":
+                    if "QB" not in out_pos_set or qb_used >= 1:
+                        continue
+                    qb_used += 1
+                picked_boost.append(h)
+                if len(picked_boost) >= 3:
+                    break
+            healthy = picked_boost
         else:
             healthy = sorted(
                 healthy,
-                key=lambda h: (0 if h.get("starter") else 1, -float((h.get("stats") or {}).get("PTS", 0)), h.get("name", "")),
-            )
+                key=lambda h: (
+                    _depth_rank(tm, h),
+                    0 if h.get("starter") else 1,
+                    -float((h.get("stats") or {}).get("PTS", 0)),
+                    h.get("name", ""),
+                ),
+            )[:3]
+        if not healthy:
+            continue
         tm_m = team_meta.get(tm, {"logo": "", "bg": "#1e293b", "status": ""})
         usage_boosts.append({
             "team": tm, "opp": opp_by_tm.get(tm, ""),
@@ -1909,31 +2131,28 @@ def api_cheatsheet(lg):
                     "pos": h.get("pos", ""), "team": tm,
                     "logo": h.get("logo") or tm_m["logo"], "bg": h.get("bg") or tm_m["bg"],
                 }
-                for h in healthy[:3] if h.get("name")
+                for h in healthy if h.get("name")
             ],
         })
     usage_boosts.sort(key=lambda u: len(u["out_players"]), reverse=True)
 
-    # Hot L5/L10 Player Trends (parallel sample up to 24 active slate players)
-    sp = "basketball/nba" if lg_u == "NBA" else "football/nfl"
+    # Hot L5/L10 Player Trends (parallel sample up to 24 active healthy depth-chart starters)
     candidates = []
     seen_ids = set()
-    ordered_teams = []
-    for gs in game_spots:
-        for t_ab in (gs["away"], gs["home"]):
-            if t_ab and t_ab not in ordered_teams:
-                ordered_teams.append(t_ab)
     per_tm_cap = 4 if len(ordered_teams) <= 8 else 2
     for tm in ordered_teams:
-        t_list = players_by_tm.get(tm, [])
+        t_list = list(players_by_tm.get(tm, []))
         if lg_u == "NFL":
             pos_ord = {"QB": 0, "WR": 1, "RB": 2, "TE": 3}
             t_list = sorted(
                 [h for h in t_list if str(h.get("pos") or "").upper() in pos_ord],
-                key=lambda h: pos_ord.get(str(h.get("pos") or "").upper(), 9),
+                key=lambda h: (_depth_rank(tm, h), pos_ord.get(str(h.get("pos") or "").upper(), 9)),
             )
         else:
-            t_list = sorted(t_list, key=lambda h: (0 if h.get("starter") else 1, -float((h.get("stats") or {}).get("PTS", 0))))
+            t_list = sorted(
+                t_list,
+                key=lambda h: (_depth_rank(tm, h), 0 if h.get("starter") else 1, -float((h.get("stats") or {}).get("PTS", 0))),
+            )
         picked = 0
         for h in t_list:
             pid = str(h.get("id") or "").strip()
