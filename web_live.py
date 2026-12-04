@@ -2540,11 +2540,21 @@ def _normalize_parsed_slip(parsed):
                 sport = "NBA" if stat in _NBA_STATS else "NFL"
             ou_raw = str(item.get("ou") or "Over").strip().lower()
             ou = "Under" if re.search(r"under|less|lower|down|^u$", ou_raw) else "Over"
+            raw_line = str(item.get("raw_line") or "").strip()
+            raw_target_str = str(item.get("target") or "").strip()
             target = _parse_float_opt(item.get("target"))
+            # Deterministic milestone "+" guard: "30+" ALWAYS means integer 30 (30 or more), NEVER 30.5
+            mile_src = raw_line if "+" in raw_line else (raw_target_str if "+" in raw_target_str else "")
+            if mile_src and ou == "Over" and not re.search(r"\d\.\d", mile_src):
+                m_plus = re.search(r"(\d{1,3})\s*\+", mile_src)
+                if m_plus:
+                    target = int(m_plus.group(1))
             if stat in ("TD", "DD", "TD3") and (target is None or target <= 0):
                 target = 0.5
             if target is None or target <= 0 or target >= 700:
                 continue
+            if isinstance(target, float) and target.is_integer():
+                target = int(target)
             key = ("prop", sport, player.lower(), stat, ou, target)
             if key in seen:
                 continue
@@ -2604,19 +2614,22 @@ def _build_slip_prompt(book, has_crop):
         book_rules = (
             "- Kalshi: COST / Total Cost -> cost; MAX PAYOUT / Payout -> payout (often side-by-side above $ amounts).\n"
             "- Ignore cent prices (62¢), percentages (66%), and contract counts.\n"
-            "- Read ALL legs even if the last word is clipped before a % badge (e.g. \"40+ rushing yard 66%\" -> RUSH YDS, 40, Over).\n"
-            "- Yes/No rules: winner Yes -> ml that team (No -> opponent); \"wins by over X.5\" Yes -> spread -X.5 (No -> opponent +X.5); \"N+ stat\" Yes -> Over N (No -> Under N-0.5).\n"
+            "- Read ALL legs even if the last word is clipped before a % badge (e.g. \"40+ rushing yard 66%\" -> raw_line \"40+\", RUSH YDS, target 40, Over).\n"
+            "- MILESTONE \"+\" RULE: \"N+\" (e.g. \"30+\", \"40+\", \"10+\", \"2+\") with Yes -> exact integer N (NO .5! \"30+\" is 30, NEVER 30.5). With No -> Under N-0.5.\n"
+            "- Yes/No rules: winner Yes -> ml that team (No -> opponent); \"wins by over X.5\" Yes -> spread -X.5 (No -> opponent +X.5).\n"
             "- Game totals: if text says \"Over X.5\" + Yes -> Over X.5 (No -> Under X.5); if text says \"Under X.5\" + Yes -> Under X.5 (No -> Over X.5); if no Yes/No, use the exact Over/Under shown. Always use full team names in \"game\" (e.g. \"Carolina Panthers @ Tampa Bay Buccaneers\")."
         )
     else:
         book_rules = (
             f"- {book}: Total Wager/Wager/Bought -> cost; Total Payout/Est. Payout/To Pay -> payout.\n"
             "- NEVER use American odds (-110, -115, +145, +250) as target, spread, or total.\n"
-            "- Keep exact .5 decimals; \"25+\" -> Over 25; Anytime TD -> stat \"TD\", Over 0.5; keep +/- sign on spreads.\n"
+            "- CRITICAL MILESTONE \"+\" RULE: For ANY \"N+\" line (like \"30+\", \"25+\", \"20+\", \"15+\", \"10+\", \"6+\", \"4+\", \"2+\"), output raw_line as \"N+\" (e.g. \"30+\"), ou \"Over\", and target as the EXACT WHOLE INTEGER N with NO decimal (\"30+\" -> target 30, \"10+\" -> target 10, \"2+\" -> target 2). NEVER add .5 to a \"+\" line (\"30+\" is NEVER 30.5!).\n"
+            "- Only output a .5 decimal when \".5\" is literally printed on the slip (e.g. \"Over 29.5\" -> raw_line \"Over 29.5\", target 29.5).\n"
+            "- Anytime TD -> stat \"TD\", Over 0.5; keep +/- sign on spreads.\n"
             "- Ignore duplicate summary header lines, cashout buttons, and live mini-scoreboards."
         )
     return f"""Extract {book} bet slip JSON ONLY (no markdown):
-{{"cost":"20.00","payout":"60.00","legs":[{{"type":"prop","sport":"NFL"|"NBA"|"CFB","player":"Full Name","stat":"CODE","ou":"Over"|"Under","target":24.5}},{{"type":"spread"|"ml","sport":"NFL"|"NBA"|"CFB","team":"Full Team Name","spread":-3.5}},{{"type":"total","sport":"NFL"|"NBA"|"CFB","game":"Full Away Team @ Full Home Team","ou":"Over"|"Under","total":48.5}}]}}
+{{"cost":"20.00","payout":"60.00","legs":[{{"type":"prop","sport":"NFL"|"NBA"|"CFB","player":"Full Name","stat":"CODE","ou":"Over"|"Under","raw_line":"30+"|"Over 24.5","target":30}},{{"type":"spread"|"ml","sport":"NFL"|"NBA"|"CFB","team":"Full Team Name","spread":-3.5}},{{"type":"total","sport":"NFL"|"NBA"|"CFB","game":"Full Away Team @ Full Home Team","ou":"Over"|"Under","total":48.5}}]}}
 Rules:
 - Plain numeric cost/payout (no $ or commas, or "" if absent).
 {book_rules}

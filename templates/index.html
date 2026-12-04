@@ -2546,7 +2546,9 @@
       const cur = p && p.stats ? (Number(p.stats[leg.stat]) || 0) : 0, tgt = Number(leg.target) || 0;
       const isUnder = leg.ou === 'Under';
       const propStatDisp = leg.stat === 'STL+BLK' ? 'Stocks' : (leg.stat === 'FANTASY' ? 'Fantasy' : (leg.stat || ''));
-      const propLbl = `${isUnder ? 'U' : 'O'} ${tgt} ${propStatDisp}`.trim();
+      const propLbl = (!isUnder && Number.isInteger(tgt) && tgt >= 1)
+        ? `${tgt}+ ${propStatDisp}`.trim()
+        : `${isUnder ? 'U' : 'O'} ${tgt} ${propStatDisp}`.trim();
 
       const buildNbaMeta = (hitFlag, missFlag) => {
         if (effSport !== 'NBA' || !p) return '';
